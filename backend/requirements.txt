@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+python-multipart
+pydantic
+numpy
+pandas
+opencv-python-headless<5
+scipy
+pillow
+pytest
+httpx

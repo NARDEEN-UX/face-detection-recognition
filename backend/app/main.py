@@ -1,0 +1,24 @@
+"""FastAPI application entrypoint for Phase 1."""
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.api.phase1 import router as phase1_router
+from app.config import dataset_accessible
+
+
+app = FastAPI(title="Face Detection Recognition API", version="1.0.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000", "http://localhost:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+app.include_router(phase1_router)
+
+
+@app.get("/health")
+def health():
+    accessible = dataset_accessible()
+    return {"status": "ok" if accessible else "degraded", "dataset_accessible": accessible}
