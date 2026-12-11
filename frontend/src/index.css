@@ -18,23 +18,34 @@
 
 :root.dark {
   color-scheme: dark;
-  --chart-grid: #334155;
-  --chart-axis: #94a3b8;
-  --chart-tooltip-bg: #0f172a;
-  --chart-tooltip-border: #334155;
+  --chart-grid: #475569;
+  --chart-axis: #cbd5e1;
+  --chart-tooltip-bg: #1e293b;
+  --chart-tooltip-border: #475569;
   --chart-tooltip-text: #f8fafc;
 }
 
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 320px; background: #f8fafc; transition: background-color .2s ease, color .2s ease; }
-.dark body { background: #0a0f1d; }
+.dark body { background: #172033; }
 button, input, select { font: inherit; }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #22d3ee; outline-offset: 2px; }
+#phase1-studio button:disabled[class~="disabled:cursor-not-allowed"] {
+  opacity: 1;
+  background-color: #e2e8f0;
+  color: #475569;
+}
+.dark #phase1-studio button:disabled[class~="disabled:cursor-not-allowed"] {
+  background-color: #334155;
+  color: #f8fafc;
+}
 ::selection { background: rgba(34, 211, 238, .25); }
 
 @media (min-width: 1280px) {
   #phase1-studio > .grid > aside,
-  #phase1-studio > .grid > main {
+  #phase1-studio > .grid > main,
+  #phase2-studio > .grid > aside,
+  #phase2-studio > .grid > main {
     position: sticky;
     top: 96px;
     align-self: start;

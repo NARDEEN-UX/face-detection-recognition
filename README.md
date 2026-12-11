@@ -58,6 +58,21 @@ Useful routes:
 - `POST /api/v1/phase1/detect`
 - `GET /api/v1/phase1/benchmark`
 
+Phase 2 and Phase 3 are registered in the same server:
+
+- `GET /api/v1/phase2/summary`
+- `POST /api/v1/phase2/preview`
+- `GET /api/v1/phase2/compare-options`
+- `POST /api/v1/phase2/split-preview`
+- `GET /api/v1/phase3/summary`
+- `GET /api/v1/phase3/eigenfaces`
+- `POST /api/v1/phase3/reconstruct`
+- `GET /api/v1/phase3/k-analysis`
+
+The normal Phase 2/3 path loads `face_detection_dataset\phase2_dataset.npz`
+and `phase3_pca.npz`. Custom preprocessing or split values are rebuilt in
+memory and do not overwrite those artifacts.
+
 Interactive API documentation is available at
 `http://127.0.0.1:8000/docs`.
 

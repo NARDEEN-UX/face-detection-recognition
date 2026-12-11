@@ -1,4 +1,4 @@
-"""Application paths and Phase 1 constants."""
+"""Application paths and constants shared by the API phases."""
 
 from pathlib import Path
 
@@ -11,6 +11,8 @@ LABEL_DIR = DATASET_ROOT / "labels"
 FULL_IMAGE_DIR = DATASET_ROOT / "gt_db"
 CROP_IMAGE_DIR = DATASET_ROOT / "cropped_faces"
 BENCHMARK_CACHE_PATH = BACKEND_DIR / "benchmark_cache.json"
+PHASE2_NPZ_PATH = DATASET_ROOT / "phase2_dataset.npz"
+PHASE3_NPZ_PATH = DATASET_ROOT / "phase3_pca.npz"
 
 IMAGE_WIDTH = 640
 IMAGE_HEIGHT = 480
@@ -25,7 +27,28 @@ HAAR_HEIGHT_STRETCH = 1.40
 HAAR_VERTICAL_SHIFT = -0.05
 
 MIN_IOU = 0.3
+FALLBACK_TO_GT = True
 DEFAULT_DETECTOR = "haar_calibrated"
+
+# These are the notebook's final Phase 2 controls.  The saved artifact keeps
+# the exact configuration used when it was generated; custom API requests can
+# rebuild an in-memory dataset with any of these fields overridden.
+PREP = {
+    "margin": 0.0,
+    "width": 64,
+    "height": 96,
+    "he": "clahe",
+    "clip": 2.0,
+    "tile": 4,
+    "blur": 0.0,
+    "mask": True,
+    "mask_scale": 1.0,
+    "norm": "scale01",
+}
+
+SPLIT = {"n_unknown": 10, "n_train": 10, "seed": 0, "mode": "random"}
+K_FINAL = 40
+SKIP_FINAL = 0
 
 SKIN_PARAMS = {
     "cr_min": 133,
