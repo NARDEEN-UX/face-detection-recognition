@@ -113,3 +113,13 @@ def get_sample(subject: int, img_no: int) -> dict[str, Any]:
         "crop_path": str(crop_path),
         "image_size": image_size,
     }
+
+
+def get_subject_samples(subject: int) -> list[dict[str, Any]]:
+    """Return metadata for all 15 images belonging to one subject."""
+
+    frame = load_ground_truth()
+    rows = frame[frame.subject == subject].sort_values("img_no")
+    if rows.empty:
+        raise KeyError(f"Subject s{subject:02d} does not exist")
+    return [get_sample(subject, int(row.img_no)) for _, row in rows.iterrows()]
