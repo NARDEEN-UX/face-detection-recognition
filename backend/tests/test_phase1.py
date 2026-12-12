@@ -92,3 +92,34 @@ def test_detect_endpoint_rejects_invalid_detection_method(client):
         files={"file": ("face.jpg", path.read_bytes(), "image/jpeg")},
     )
     assert response.status_code == 422
+
+
+def test_detect_endpoint_supports_grayscale_debug_and_tuning(client):
+    path = FULL_IMAGE_DIR / "s01" / "01.jpg"
+    response = client.post(
+        "/api/v1/phase1/detect?method=skin&simulate_grayscale=true&include_debug=true"
+        "&cr_min=133&cr_max=173&cb_min=77&cb_max=127&y_min=80",
+        files={"file": ("face.jpg", path.read_bytes(), "image/jpeg")},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["is_grayscale"] is True
+    assert body["skin_mask_base64"].startswith("data:image/png;base64,")
+    assert body["cleaned_mask_base64"].startswith("data:image/png;base64,")
+
+
+def test_subject_endpoint_returns_all_fifteen_samples(client):
+    response = client.get("/api/v1/phase1/dataset/subject/1")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["subject"] == 1
+    assert len(body["images"]) == 15
+    assert body["images"][0]["thumbnail_base64"].startswith("data:image/jpeg;base64,")
+
+
+def test_sample_endpoint_returns_ground_truth_and_official_crop(client):
+    response = client.get("/api/v1/phase1/dataset/sample/6/5")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["gt_box"]["width"] > 0
+    assert body["official_crop_base64"].startswith("data:image/jpeg;base64,")

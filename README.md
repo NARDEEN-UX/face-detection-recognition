@@ -60,3 +60,38 @@ Useful routes:
 
 Interactive API documentation is available at
 `http://127.0.0.1:8000/docs`.
+
+## Phase 1 frontend
+
+Open a second PowerShell terminal from the repository root after starting the
+backend:
+
+```powershell
+Push-Location frontend
+npm install
+npm run dev
+Pop-Location
+```
+
+The React studio will be available at `http://127.0.0.1:5173`.
+
+Keep both terminals running: the frontend needs the FastAPI server at the same
+time as Vite. If the header says `Backend offline`, make sure the backend
+terminal is still running and click `Retry` in the header.
+
+After changing frontend styles or the light/dark theme configuration, stop the
+Vite process with `Ctrl+C`, run `npm run dev` again, then hard-refresh the page
+with `Ctrl+F5`. The theme button changes the complete page theme, not only the
+icon; an old Vite bundle can otherwise make the old dark styles appear stuck.
+
+To point the frontend at another API host, copy `frontend\.env.example` to
+`frontend\.env` and change `VITE_API_BASE_URL`.
+
+Frontend verification commands:
+
+```powershell
+Push-Location frontend
+npm run typecheck
+npm run build
+Pop-Location
+```

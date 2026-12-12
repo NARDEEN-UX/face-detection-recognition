@@ -158,10 +158,14 @@ def _gray(img: np.ndarray, equalize: bool = True) -> np.ndarray:
     return cv2.equalizeHist(gray) if equalize else gray
 
 
-def _detect_haar_raw_with_rects(img: np.ndarray, return_all: bool = False) -> Any:
-    gray = _gray(img, equalize=HAAR_EQUALIZE)
-    rects = _HAAR.detectMultiScale(gray, scaleFactor=HAAR_SCALE_FACTOR,
-                                    minNeighbors=HAAR_MIN_NEIGHBORS, minSize=(HAAR_MIN_SIZE, HAAR_MIN_SIZE))
+def _detect_haar_raw_with_rects(img: np.ndarray, return_all: bool = False, *,
+                                scale_factor: float = HAAR_SCALE_FACTOR,
+                                min_neighbors: int = HAAR_MIN_NEIGHBORS,
+                                min_size: int = HAAR_MIN_SIZE,
+                                equalize: bool = HAAR_EQUALIZE) -> Any:
+    gray = _gray(img, equalize=equalize)
+    rects = _HAAR.detectMultiScale(gray, scaleFactor=scale_factor,
+                                   minNeighbors=min_neighbors, minSize=(min_size, min_size))
     if len(rects) == 0:
         return (None, rects) if return_all else None
     x, y, width, height = max(rects, key=lambda rect: int(rect[2]) * int(rect[3]))
@@ -169,10 +173,17 @@ def _detect_haar_raw_with_rects(img: np.ndarray, return_all: bool = False) -> An
     return (box, rects) if return_all else box
 
 
-def detect_haar_raw(img: np.ndarray, return_all: bool = False) -> Any:
+def detect_haar_raw(img: np.ndarray, return_all: bool = False, *,
+                    scale_factor: float = HAAR_SCALE_FACTOR,
+                    min_neighbors: int = HAAR_MIN_NEIGHBORS,
+                    min_size: int = HAAR_MIN_SIZE,
+                    equalize: bool = HAAR_EQUALIZE) -> Any:
     """Return the largest equalized Haar rectangle without calibration."""
 
-    return _detect_haar_raw_with_rects(img, return_all=return_all)
+    return _detect_haar_raw_with_rects(
+        img, return_all=return_all, scale_factor=scale_factor,
+        min_neighbors=min_neighbors, min_size=min_size, equalize=equalize,
+    )
 
 
 def detect_haar(img: np.ndarray, calibrated: bool = False, return_all: bool = False) -> Any:
@@ -194,28 +205,61 @@ def adjust_box(box: Box, width_scale: float = HAAR_WIDTH_SCALE, height_stretch: 
             int(min(width, cx + box_width / 2)), int(min(height, cy + box_height / 2)))
 
 
-def detect_haar_calibrated(img: np.ndarray, return_all: bool = False) -> Any:
-    result = _detect_haar_raw_with_rects(img, return_all=return_all)
+def detect_haar_calibrated(img: np.ndarray, return_all: bool = False, *,
+                           scale_factor: float = HAAR_SCALE_FACTOR,
+                           min_neighbors: int = HAAR_MIN_NEIGHBORS,
+                           min_size: int = HAAR_MIN_SIZE,
+                           equalize: bool = HAAR_EQUALIZE,
+                           width_scale: float = HAAR_WIDTH_SCALE,
+                           height_stretch: float = HAAR_HEIGHT_STRETCH,
+                           vertical_shift: float = HAAR_VERTICAL_SHIFT) -> Any:
+    result = _detect_haar_raw_with_rects(
+        img, return_all=return_all, scale_factor=scale_factor,
+        min_neighbors=min_neighbors, min_size=min_size, equalize=equalize,
+    )
     if return_all:
         raw, rects = result
-        calibrated = None if raw is None else adjust_box(raw, image_width=img.shape[1], image_height=img.shape[0])
+        calibrated = None if raw is None else adjust_box(
+            raw, width_scale, height_stretch, vertical_shift,
+            image_width=img.shape[1], image_height=img.shape[0],
+        )
         return calibrated, rects
-    return None if result is None else adjust_box(result, image_width=img.shape[1], image_height=img.shape[0])
+    return None if result is None else adjust_box(
+        result, width_scale, height_stretch, vertical_shift,
+        image_width=img.shape[1], image_height=img.shape[0],
+    )
 
 
-def detect_auto(img: np.ndarray, skin_fallback: bool = True, return_method: bool = False) -> Any:
+def detect_auto(img: np.ndarray, skin_fallback: bool = True, return_method: bool = False,
+                return_debug: bool = False, *,
+                skin_params: dict[str, Any] | None = None,
+                haar_params: dict[str, Any] | None = None) -> Any:
     """Use calibrated Haar first, with optional skin fallback for color images."""
 
+    skin_params = skin_params or {}
+    haar_params = haar_params or {}
+    debug = None
+    skin_box = None
+    if return_debug:
+        # Debug mode exposes the segmentation path even when Auto succeeds
+        # with Haar, so the UI can explain both branches of the hybrid.
+        skin_box, debug = detect_skin(img, return_debug=True, **skin_params)
     if is_grayscale(img):
-        box = detect_haar_calibrated(img)
+        box = detect_haar_calibrated(img, **haar_params)
         method = "haar_calibrated"
     else:
-        box = detect_haar_calibrated(img)
+        box = detect_haar_calibrated(img, **haar_params)
         method = "haar_calibrated"
         if box is None and skin_fallback:
-            box = detect_skin(img)
+            box = skin_box if return_debug else detect_skin(img, **skin_params)
             method = "skin_fallback"
-    return (box, method) if return_method else box
+    if return_method and return_debug:
+        return box, method, debug
+    if return_method:
+        return box, method
+    if return_debug:
+        return box, debug
+    return box
 
 
 def iou(box_a: Box | None, box_b: Box | None) -> float:

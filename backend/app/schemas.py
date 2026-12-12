@@ -30,6 +30,8 @@ class DetectionResponse(BaseModel):
     box: BoxResponse | None
     annotated_image_base64: str
     cropped_face_base64: str | None
+    skin_mask_base64: str | None = None
+    cleaned_mask_base64: str | None = None
 
 
 class HealthResponse(BaseModel):
@@ -46,5 +48,24 @@ class SampleResponse(BaseModel):
     crop_path: str
     image_size: dict[str, int]
     image_base64: str
+    official_crop_base64: str | None = None
     annotated_image_base64: str | None = None
     detection: dict[str, Any] | None = None
+
+
+class SubjectImageResponse(BaseModel):
+    subject: int
+    img_no: int
+    lab_no: int
+    gt_box: dict[str, int]
+    full_path: str
+    crop_path: str
+    thumbnail_base64: str
+    official_crop_base64: str | None = None
+    annotated_image_base64: str | None = None
+    detection: dict[str, Any] | None = None
+
+
+class SubjectResponse(BaseModel):
+    subject: int
+    images: list[SubjectImageResponse]
