@@ -1,5 +1,7 @@
 import type { Box } from "./phase1";
 
+export type DetectionMethod = "auto" | "haar_calibrated" | "haar_raw" | "skin";
+
 export interface Phase4Summary {
   method: string;
   feature_count: number;

@@ -27,6 +27,7 @@ from app.config import (
 )
 from app.core.dataset import load_ground_truth
 from app.core.image_io import read_image
+from app.schemas import DetectionMethod
 
 
 Box = tuple[int, int, int, int]
@@ -75,7 +76,7 @@ def _as_rgb(img: np.ndarray) -> np.ndarray:
     return img
 
 
-def rgb_to_ycrcb(img: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def _rgb_to_ycrcb(img: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     rgb = _as_rgb(img)
     r, g, b = [rgb[..., index].astype(np.float32) for index in range(3)]
     y = 0.299 * r + 0.587 * g + 0.114 * b
@@ -84,12 +85,12 @@ def rgb_to_ycrcb(img: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     return y, cr, cb
 
 
-def skin_mask(img: np.ndarray, cr_min: float, cr_max: float, cb_min: float, cb_max: float, y_min: float) -> np.ndarray:
-    y, cr, cb = rgb_to_ycrcb(img)
+def _skin_mask(img: np.ndarray, cr_min: float, cr_max: float, cb_min: float, cb_max: float, y_min: float) -> np.ndarray:
+    y, cr, cb = _rgb_to_ycrcb(img)
     return (cr >= cr_min) & (cr <= cr_max) & (cb >= cb_min) & (cb <= cb_max) & (y >= y_min)
 
 
-def clean_mask(mask: np.ndarray, open_k: int, close_k: int, fill_holes: bool) -> np.ndarray:
+def _clean_mask(mask: np.ndarray, open_k: int, close_k: int, fill_holes: bool) -> np.ndarray:
     result = mask
     if open_k > 1:
         result = ndi.binary_opening(result, structure=np.ones((open_k, open_k)))
@@ -100,8 +101,8 @@ def clean_mask(mask: np.ndarray, open_k: int, close_k: int, fill_holes: bool) ->
     return result
 
 
-def connected_components(mask: np.ndarray) -> tuple[np.ndarray, list[dict[str, Any]]]:
-    """8-connected component labeling by BFS, matching the notebook implementation."""
+def _connected_components(mask: np.ndarray) -> list[dict[str, Any]]:
+    """Return 8-connected components using the notebook's BFS implementation."""
 
     height, width = mask.shape
     labels = np.zeros((height, width), dtype=np.int32)
@@ -131,21 +132,20 @@ def connected_components(mask: np.ndarray) -> tuple[np.ndarray, list[dict[str, A
         components.append({"id": next_label, "area": count, "box": (xmin, ymin, xmax, ymax),
                            "cx": sum_x / count, "cy": sum_y / count})
         next_label += 1
-    return labels, components
+    return components
 
 
-def detect_skin(img: np.ndarray, return_debug: bool = False, **params: Any) -> Any:
-    options = {**SKIN_PARAMS, **params}
+def _detect_skin(img: np.ndarray) -> Box | None:
+    options = SKIN_PARAMS
     height_full, width_full = img.shape[:2]
     scale = float(options["scale"])
     small = cv2.resize(_as_rgb(img), None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
     height, width = small.shape[:2]
-    raw = skin_mask(small, options["cr_min"], options["cr_max"], options["cb_min"], options["cb_max"], options["y_min"])
-    clean = clean_mask(raw, options["open_k"], options["close_k"], options["fill_holes"])
-    labels, components = connected_components(clean)
+    raw = _skin_mask(small, options["cr_min"], options["cr_max"], options["cb_min"], options["cb_max"], options["y_min"])
+    clean = _clean_mask(raw, options["open_k"], options["close_k"], options["fill_holes"])
+    components = _connected_components(clean)
     best = None
     best_score = -1.0
-    candidates = []
     for component in components:
         x1, y1, x2, y2 = component["box"]
         box_width, box_height = x2 - x1 + 1, y2 - y1 + 1
@@ -157,7 +157,6 @@ def detect_skin(img: np.ndarray, return_debug: bool = False, **params: Any) -> A
             continue
         dx = abs(component["cx"] - width / 2) / (width / 2)
         score = component["area"] * np.exp(-options["center_w"] * dx)
-        candidates.append(component)
         if score > best_score:
             best, best_score = component, float(score)
 
@@ -166,9 +165,6 @@ def detect_skin(img: np.ndarray, return_debug: bool = False, **params: Any) -> A
         x1, y1, x2, y2 = best["box"]
         convert = lambda value: int(round(value / scale))
         box = (max(0, convert(x1)), max(0, convert(y1)), min(width_full, convert(x2 + 1)), min(height_full, convert(y2 + 1)))
-    if return_debug:
-        return box, {"small": small, "raw": raw, "clean": clean, "labels": labels,
-                     "comps": components, "cands": candidates, "best": best}
     return box
 
 
@@ -177,108 +173,56 @@ def _gray(img: np.ndarray, equalize: bool = True) -> np.ndarray:
     return cv2.equalizeHist(gray) if equalize else gray
 
 
-def _detect_haar_raw_with_rects(img: np.ndarray, return_all: bool = False, *,
-                                scale_factor: float = HAAR_SCALE_FACTOR,
-                                min_neighbors: int = HAAR_MIN_NEIGHBORS,
-                                min_size: int = HAAR_MIN_SIZE,
-                                equalize: bool = HAAR_EQUALIZE) -> Any:
-    gray = _gray(img, equalize=equalize)
-    rects = _HAAR.detectMultiScale(gray, scaleFactor=scale_factor,
-                                   minNeighbors=min_neighbors, minSize=(min_size, min_size))
-    if len(rects) == 0:
-        return (None, rects) if return_all else None
-    x, y, width, height = max(rects, key=lambda rect: int(rect[2]) * int(rect[3]))
-    box = (int(x), int(y), int(x + width), int(y + height))
-    return (box, rects) if return_all else box
-
-
-def detect_haar_raw(img: np.ndarray, return_all: bool = False, *,
-                    scale_factor: float = HAAR_SCALE_FACTOR,
-                    min_neighbors: int = HAAR_MIN_NEIGHBORS,
-                    min_size: int = HAAR_MIN_SIZE,
-                    equalize: bool = HAAR_EQUALIZE) -> Any:
-    """Return the largest equalized Haar rectangle without calibration."""
-
-    return _detect_haar_raw_with_rects(
-        img, return_all=return_all, scale_factor=scale_factor,
-        min_neighbors=min_neighbors, min_size=min_size, equalize=equalize,
+def _detect_haar_raw(img: np.ndarray) -> Box | None:
+    gray = _gray(img, equalize=HAAR_EQUALIZE)
+    rects = _HAAR.detectMultiScale(
+        gray,
+        scaleFactor=HAAR_SCALE_FACTOR,
+        minNeighbors=HAAR_MIN_NEIGHBORS,
+        minSize=(HAAR_MIN_SIZE, HAAR_MIN_SIZE),
     )
+    if len(rects) == 0:
+        return None
+    x, y, width, height = max(rects, key=lambda rect: int(rect[2]) * int(rect[3]))
+    return int(x), int(y), int(x + width), int(y + height)
 
 
-def detect_haar(img: np.ndarray, calibrated: bool = False, return_all: bool = False) -> Any:
-    """Compatibility wrapper for the notebook's generic Haar detector."""
-
-    return detect_haar_calibrated(img, return_all=return_all) if calibrated else detect_haar_raw(img, return_all=return_all)
-
-
-def adjust_box(box: Box, width_scale: float = HAAR_WIDTH_SCALE, height_stretch: float = HAAR_HEIGHT_STRETCH,
-               vertical_shift: float = HAAR_VERTICAL_SHIFT, image_width: int | None = None,
-               image_height: int | None = None) -> Box:
-    height = image_height if image_height is not None else 480
-    width = image_width if image_width is not None else 640
+def _adjust_box(box: Box, image_width: int, image_height: int) -> Box:
+    height, width = image_height, image_width
     cx = (box[0] + box[2]) / 2
-    cy = (box[1] + box[3]) / 2 + vertical_shift * (box[3] - box[1])
-    box_width = (box[2] - box[0]) * width_scale
-    box_height = (box[3] - box[1]) * height_stretch
+    cy = (box[1] + box[3]) / 2 + HAAR_VERTICAL_SHIFT * (box[3] - box[1])
+    box_width = (box[2] - box[0]) * HAAR_WIDTH_SCALE
+    box_height = (box[3] - box[1]) * HAAR_HEIGHT_STRETCH
     return (int(max(0, cx - box_width / 2)), int(max(0, cy - box_height / 2)),
             int(min(width, cx + box_width / 2)), int(min(height, cy + box_height / 2)))
 
 
-def detect_haar_calibrated(img: np.ndarray, return_all: bool = False, *,
-                           scale_factor: float = HAAR_SCALE_FACTOR,
-                           min_neighbors: int = HAAR_MIN_NEIGHBORS,
-                           min_size: int = HAAR_MIN_SIZE,
-                           equalize: bool = HAAR_EQUALIZE,
-                           width_scale: float = HAAR_WIDTH_SCALE,
-                           height_stretch: float = HAAR_HEIGHT_STRETCH,
-                           vertical_shift: float = HAAR_VERTICAL_SHIFT) -> Any:
-    result = _detect_haar_raw_with_rects(
-        img, return_all=return_all, scale_factor=scale_factor,
-        min_neighbors=min_neighbors, min_size=min_size, equalize=equalize,
-    )
-    if return_all:
-        raw, rects = result
-        calibrated = None if raw is None else adjust_box(
-            raw, width_scale, height_stretch, vertical_shift,
-            image_width=img.shape[1], image_height=img.shape[0],
-        )
-        return calibrated, rects
-    return None if result is None else adjust_box(
-        result, width_scale, height_stretch, vertical_shift,
-        image_width=img.shape[1], image_height=img.shape[0],
-    )
+def _detect_haar_calibrated(img: np.ndarray) -> Box | None:
+    box = _detect_haar_raw(img)
+    if box is None:
+        return None
+    return _adjust_box(box, image_width=img.shape[1], image_height=img.shape[0])
 
 
-def detect_auto(img: np.ndarray, skin_fallback: bool = True, return_method: bool = False,
-                return_debug: bool = False, *,
-                skin_params: dict[str, Any] | None = None,
-                haar_params: dict[str, Any] | None = None) -> Any:
-    """Use calibrated Haar first, with optional skin fallback for color images."""
+def detect_auto(img: np.ndarray) -> Box | None:
+    """Run the single supported Auto Hybrid detector."""
 
-    skin_params = skin_params or {}
-    haar_params = haar_params or {}
-    debug = None
-    skin_box = None
-    if return_debug:
-        # Debug mode exposes the segmentation path even when Auto succeeds
-        # with Haar, so the UI can explain both branches of the hybrid.
-        skin_box, debug = detect_skin(img, return_debug=True, **skin_params)
     if is_grayscale(img):
-        box = detect_haar_calibrated(img, **haar_params)
-        method = "haar_calibrated"
-    else:
-        box = detect_haar_calibrated(img, **haar_params)
-        method = "haar_calibrated"
-        if box is None and skin_fallback:
-            box = skin_box if return_debug else detect_skin(img, **skin_params)
-            method = "skin_fallback"
-    if return_method and return_debug:
-        return box, method, debug
-    if return_method:
-        return box, method
-    if return_debug:
-        return box, debug
-    return box
+        return _detect_haar_calibrated(img)
+    box = _detect_haar_calibrated(img)
+    return box if box is not None else _detect_skin(img)
+
+
+def detect_with_method(img: np.ndarray, method: DetectionMethod) -> Box | None:
+    if method is DetectionMethod.auto:
+        return detect_auto(img)
+    if method is DetectionMethod.haar_calibrated:
+        return _detect_haar_calibrated(img)
+    if method is DetectionMethod.haar_raw:
+        return _detect_haar_raw(img)
+    if method is DetectionMethod.skin:
+        return _detect_skin(img)
+    raise ValueError(f"Unsupported detection method: {method}")
 
 
 def iou(box_a: Box | None, box_b: Box | None) -> float:

@@ -8,6 +8,9 @@ from pydantic import BaseModel
 
 class DetectionMethod(str, Enum):
     auto = "auto"
+    haar_calibrated = "haar_calibrated"
+    haar_raw = "haar_raw"
+    skin = "skin"
 
 
 class BoxResponse(BaseModel):

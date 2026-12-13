@@ -1,21 +1,38 @@
 import { useEffect, useState } from "react";
 import { AlertCircle, CheckCircle2, CircleHelp, LoaderCircle, Play, RefreshCcw, ScanFace, SlidersHorizontal, UserRound, XCircle } from "lucide-react";
 import { getPhase4Summary, getThresholdOptions, recognizeImage } from "../api/phase4Client";
+import { getSavedModels } from "../api/phase5Client";
 import { DropzoneUploader } from "../components/DropzoneUploader";
 import { WebcamCapture } from "../components/WebcamCapture";
-import type { ImageRecognitionResponse, Phase4Summary, ThresholdOptions } from "../types/phase4";
+import type { DetectionMethod, ImageRecognitionResponse, Phase4Summary, ThresholdOptions } from "../types/phase4";
 import type { TrainedModel } from "../types/phase5";
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+const DETECTION_METHODS: Array<{ value: DetectionMethod; label: string }> = [
+  { value: "auto", label: "Auto Hybrid" },
+  { value: "haar_calibrated", label: "Haar · calibrated" },
+  { value: "haar_raw", label: "Haar · raw" },
+  { value: "skin", label: "Skin segmentation" },
+];
 
 function percentage(value: number | undefined): string {
   return value === undefined ? "—" : `${(value * 100).toFixed(1)}%`;
 }
 
-export function Phase4RecognitionPage({ selectedModel }: { selectedModel: TrainedModel | null }) {
+export function Phase4RecognitionPage({
+  selectedModel,
+  onSelectModel,
+}: {
+  selectedModel: TrainedModel | null;
+  onSelectModel: (model: TrainedModel | null) => void;
+}) {
   const [summary, setSummary] = useState<Phase4Summary | null>(null);
   const [thresholdOptions, setThresholdOptions] = useState<ThresholdOptions | null>(null);
   const [threshold, setThreshold] = useState<number | null>(null);
+  const [detectionMethod, setDetectionMethod] = useState<DetectionMethod>("auto");
+  const [savedModels, setSavedModels] = useState<TrainedModel[]>([]);
+  const [modelsLoading, setModelsLoading] = useState(true);
+  const [modelsError, setModelsError] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [result, setResult] = useState<ImageRecognitionResponse | null>(null);
   const [loadingConfig, setLoadingConfig] = useState(true);
@@ -29,7 +46,6 @@ export function Phase4RecognitionPage({ selectedModel }: { selectedModel: Traine
         if (!active) return;
         setSummary(nextSummary);
         setThresholdOptions(nextOptions);
-        setThreshold(selectedModel?.threshold ?? nextOptions.default_threshold);
       })
       .catch((cause: unknown) => {
         if (active) setError(cause instanceof Error ? cause.message : "Recognition settings are unavailable.");
@@ -38,7 +54,32 @@ export function Phase4RecognitionPage({ selectedModel }: { selectedModel: Traine
         if (active) setLoadingConfig(false);
       });
     return () => { active = false; };
-  }, [selectedModel?.model_id]);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    getSavedModels()
+      .then(({ models }) => {
+        if (!active) return;
+        setSavedModels(models);
+        const preferred = selectedModel
+          ? models.find((model) => model.model_id === selectedModel.model_id)
+          : undefined;
+        onSelectModel(preferred ?? models[0] ?? null);
+      })
+      .catch((cause: unknown) => {
+        if (active) setModelsError(cause instanceof Error ? cause.message : "Could not load saved models.");
+      })
+      .finally(() => {
+        if (active) setModelsLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    setThreshold(selectedModel?.threshold ?? thresholdOptions?.default_threshold ?? null);
+    setResult(null);
+  }, [selectedModel?.model_id, thresholdOptions?.default_threshold]);
 
   async function submitRecognition() {
     if (!file) {
@@ -64,7 +105,7 @@ export function Phase4RecognitionPage({ selectedModel }: { selectedModel: Traine
     setBusy(true);
     setError(null);
     try {
-      setResult(await recognizeImage(file, threshold, selectedModel?.model_id));
+      setResult(await recognizeImage(file, threshold, selectedModel?.model_id, detectionMethod));
     } catch (cause) {
       setResult(null);
       setError(cause instanceof Error ? cause.message : "Image recognition failed.");
@@ -97,11 +138,11 @@ export function Phase4RecognitionPage({ selectedModel }: { selectedModel: Traine
     <div className="mx-auto max-w-[1500px] p-5 md:p-8">
       <header className="mb-6">
         <div className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-lime-600 dark:text-lime-300">
-          <span className="h-1.5 w-1.5 rounded-full bg-lime-400" /> Phase 4 · Recognition
+          <span className="h-1.5 w-1.5 rounded-full bg-lime-400" /> Tab 1 · Recognition + detection
         </div>
-        <h2 className="text-3xl font-black tracking-tight text-slate-950 dark:text-white">Recognize a face</h2>
+        <h2 className="text-3xl font-black tracking-tight text-slate-950 dark:text-white">Choose how to detect and recognize</h2>
         <p className="mt-2 max-w-2xl text-sm text-slate-500 dark:text-slate-400">
-          Upload or capture an image. The backend detects a face, applies the saved Phase 2 preprocessing and PCA transform, then compares it with the training projections.
+          Select a detection algorithm and a saved recognition model. With no saved model selected, recognition uses the PCA + Euclidean 1-NN baseline.
         </p>
       </header>
 
@@ -119,9 +160,58 @@ export function Phase4RecognitionPage({ selectedModel }: { selectedModel: Traine
           <span>{error}</span>
         </div>
       ) : null}
+      {modelsError ? (
+        <div role="alert" className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-400/20 dark:bg-amber-400/5 dark:text-amber-200">
+          Could not load the saved model list: {modelsError}
+        </div>
+      ) : null}
 
       <div className="grid gap-5 xl:grid-cols-[minmax(320px,420px)_minmax(0,1fr)]">
         <section className="space-y-4">
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+            <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-500">Detection and recognition</h3>
+            <label htmlFor="recognition-detector" className="mb-1.5 block text-[11px] font-semibold text-slate-500 dark:text-slate-400">Detection algorithm</label>
+            <select
+              id="recognition-detector"
+              value={detectionMethod}
+              onChange={(event) => { setDetectionMethod(event.target.value as DetectionMethod); setResult(null); }}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+            >
+              {DETECTION_METHODS.map((method) => <option key={method.value} value={method.value}>{method.label}</option>)}
+            </select>
+
+            <label htmlFor="recognition-model" className="mb-1.5 mt-4 block text-[11px] font-semibold text-slate-500 dark:text-slate-400">Recognition model</label>
+            <select
+              id="recognition-model"
+              value={selectedModel?.model_id ?? ""}
+              onChange={(event) => {
+                const nextModel = savedModels.find((model) => model.model_id === event.target.value) ?? null;
+                onSelectModel(nextModel);
+                setResult(null);
+                setError(null);
+              }}
+              disabled={modelsLoading}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-900 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+            >
+              <option value="">PCA + Euclidean 1-NN (Method A)</option>
+              {selectedModel && !savedModels.some((model) => model.model_id === selectedModel.model_id)
+                ? <option value={selectedModel.model_id}>{selectedModel.model_label} · current selection</option>
+                : null}
+              {savedModels.map((model) => (
+                <option key={model.model_id} value={model.model_id}>
+                  {model.model_label} · {JSON.stringify(model.parameters)}
+                </option>
+              ))}
+            </select>
+            <p className="mt-2 text-[10px] text-slate-400">
+              {modelsLoading
+                ? "Loading saved models…"
+                : savedModels.length
+                  ? "Models are ordered by most recently saved."
+                  : "No saved classifiers found; the 1-NN baseline is active."}
+            </p>
+          </div>
+
           <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
             <div className="mb-3 flex items-center justify-between">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Image input</h3>
@@ -191,7 +281,9 @@ export function Phase4RecognitionPage({ selectedModel }: { selectedModel: Traine
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">Recognition result</h3>
-              <p className="mt-1 text-[11px] text-slate-400">Auto Hybrid detection · saved PCA space · {selectedModel?.model_label ?? "Euclidean 1-NN"}</p>
+              <p className="mt-1 text-[11px] text-slate-400">
+                {DETECTION_METHODS.find((method) => method.value === result?.method_used)?.label ?? "Detection"} · saved PCA space · {selectedModel?.model_label ?? "Euclidean 1-NN"}
+              </p>
             </div>
             <span className={`rounded-full border px-3 py-1.5 text-[10px] font-bold ${statusClass}`}>{statusLabel}</span>
           </div>

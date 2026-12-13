@@ -10,7 +10,7 @@ from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 
 from app.core.dataset import dataset_summary, get_sample, get_subject_samples
 from app.core.detector import (
-    detect_auto,
+    detect_with_method,
     encode_image_data_uri,
     evaluate_benchmark,
     iou,
@@ -38,9 +38,7 @@ def _decode_upload(contents: bytes) -> np.ndarray:
 
 
 def _detect(image: np.ndarray, method: DetectionMethod = DetectionMethod.auto):
-    if method is not DetectionMethod.auto:
-        raise HTTPException(status_code=422, detail="Only Auto Hybrid detection is supported")
-    return detect_auto(image), DetectionMethod.auto.value, None
+    return detect_with_method(image, method), method.value, None
 
 
 def _resize_width(image: np.ndarray, width: int) -> np.ndarray:

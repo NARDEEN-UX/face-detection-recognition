@@ -5,16 +5,16 @@ selectable scikit-learn classifiers with open-set rejection and ROC evaluation.
 
 ## Current project status
 
-The website includes interactive studios for Phases 1–6. Phase 5 trains or
-loads one configured classifier at a time; Phase 6 evaluates that selected
-model, and Phase 4 can use the same model for recognition.
+The website includes interactive studios for Phases 1–6. The final three
+studios combine recognition with selectable detection, train and reuse
+configured classifiers, and evaluate a selected saved model.
 
 | Phase | Backend / data status | Website status |
 | --- | --- | --- |
 | 1 — Detection | FastAPI detection and dataset endpoints | Detection studio available |
 | 2 — Preprocessing & split | Preprocessing API and saved vectors/splits in `face_detection_dataset\phase2_dataset.npz` | Preprocessing and split studio |
 | 3 — PCA / Eigenfaces | PCA API and aligned model/projections in `face_detection_dataset\phase3_pca.npz` | Eigenfaces, reconstruction, and analysis studio |
-| 4 — Recognition | PCA + Euclidean 1-NN baseline or selected classifier; Auto Hybrid detection | Recognition studio available |
+| 4 — Recognition | PCA + Euclidean 1-NN baseline or selected classifier; selectable detection method | Recognition and detection studio |
 | 5 — Classifiers | SVM, Logistic Regression, KNN, LDA, Random Forest, and Extra Trees; exact-configuration model cache | Training and model-selection studio |
 | 6 — Evaluation | Closed/open-set metrics, confusion matrices, ROC/AUC, and error endpoints | Evaluation plots for the selected model |
 
@@ -146,9 +146,11 @@ containing one finite value per saved PCA component. An optional non-negative
 `threshold` overrides the calibrated default.
 
 `POST /api/v1/phase4/recognize-image` expects a multipart `file` upload of at
-most 10 MB. It runs Auto Hybrid detection, applies the preprocessing
-settings saved with the PCA artifact, projects the face, and performs Euclidean
-1-NN recognition. An optional non-negative `threshold` overrides the calibrated
+most 10 MB. Its optional `method` query selects `auto` (Auto Hybrid),
+`haar_calibrated`, `haar_raw`, or `skin`; it defaults to `auto`. The route
+applies preprocessing settings saved with the PCA artifact and recognizes the
+face with the selected saved classifier, or PCA + Euclidean 1-NN when no
+`model_id` is provided. An optional `threshold` overrides the calibrated
 default. The response distinguishes an accepted identity, a rejected/unknown
 face, and an image where no face was detected.
 
@@ -191,8 +193,10 @@ Phase 6 routes:
 - `GET /api/v1/phase6/errors?limit=50`
 - `POST /api/v1/phase6/evaluate`
 
-Pass a `model_id` to `POST /api/v1/phase6/evaluate` to evaluate the selected
-Phase 5 artifact. It reports closed-set identity metrics separately from
+Pass a `model_id` to `POST /api/v1/phase6/evaluate` to evaluate a selected
+Phase 5 artifact. The Model Evaluation studio selects the newest saved model
+by default and lets the user choose another saved model or the 1-NN baseline.
+It reports closed-set identity metrics separately from
 open-set rejection metrics, with confusion matrices, ROC/AUC, and error cases.
 Known calibration scores are out-of-fold; unknown calibration identities and
 final unknown evaluation identities are disjoint and selected reproducibly
@@ -218,8 +222,9 @@ Pop-Location
 
 The React studio will be available at `http://127.0.0.1:5173`.
 
-Train or load one model in Phase 5, evaluate it in Phase 6, and use that
-selected model in the Phase 4 recognition studio. Keep both terminals running:
+Train or load one model in Live Training, evaluate a saved model in Model
+Evaluation, and choose a detector and recognition model in Recognition +
+Detection. Keep both terminals running:
 the frontend needs the FastAPI server at the same time as Vite. If the header
 says `Backend offline`, make sure the backend terminal is still running and
 click `Retry` in the header.

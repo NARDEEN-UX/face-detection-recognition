@@ -10,7 +10,7 @@ from PIL import Image
 
 from app.config import CROP_IMAGE_DIR, FULL_IMAGE_DIR
 from app.core.dataset import load_ground_truth
-from app.core.detector import center_inside, detect_haar_calibrated, iou
+from app.core.detector import center_inside, detect_auto, iou
 from app.core.image_io import read_image
 from app.main import app
 
@@ -34,11 +34,11 @@ def test_label_mapping_has_all_images_and_exact_crop_sizes():
             assert crop.size == (row.box_w, row.box_h)
 
 
-def test_calibrated_haar_detects_first_sample_in_color_and_grayscale():
+def test_auto_hybrid_detects_first_sample_in_color_and_grayscale():
     image = cv2.cvtColor(read_image(FULL_IMAGE_DIR / "s01" / "01.jpg"), cv2.COLOR_BGR2RGB)
     gt = tuple(load_ground_truth().iloc[0][key] for key in ("x1", "y1", "x2", "y2"))
-    color_box = detect_haar_calibrated(image)
-    gray_box = detect_haar_calibrated(cv2.cvtColor(image, cv2.COLOR_RGB2GRAY))
+    color_box = detect_auto(image)
+    gray_box = detect_auto(cv2.cvtColor(image, cv2.COLOR_RGB2GRAY))
     assert color_box is not None and iou(color_box, gt) >= 0.5
     assert gray_box is not None and iou(gray_box, gt) >= 0.5
 
@@ -76,21 +76,21 @@ def test_detect_endpoint_supports_color_and_grayscale_uploads(client):
     assert gray_response.json()["is_grayscale"] is True
 
 
-def test_detect_endpoint_accepts_auto_hybrid(client):
-    path = FULL_IMAGE_DIR / "s01" / "01.jpg"
-    response = client.post(
-        "/api/v1/phase1/detect?method=auto",
-        files={"file": ("face.jpg", path.read_bytes(), "image/jpeg")},
-    )
-    assert response.status_code == 200
-    assert response.json()["method_used"] == "auto"
-
-
-@pytest.mark.parametrize("method", ["haar_calibrated", "haar_raw", "skin", "not_a_detector"])
-def test_detect_endpoint_rejects_removed_detection_methods(client, method):
+@pytest.mark.parametrize("method", ["auto", "haar_calibrated", "haar_raw", "skin"])
+def test_detect_endpoint_accepts_supported_detection_methods(client, method):
     path = FULL_IMAGE_DIR / "s01" / "01.jpg"
     response = client.post(
         f"/api/v1/phase1/detect?method={method}",
+        files={"file": ("face.jpg", path.read_bytes(), "image/jpeg")},
+    )
+    assert response.status_code == 200
+    assert response.json()["method_used"] == method
+
+
+def test_detect_endpoint_rejects_unknown_detection_method(client):
+    path = FULL_IMAGE_DIR / "s01" / "01.jpg"
+    response = client.post(
+        "/api/v1/phase1/detect?method=not_a_detector",
         files={"file": ("face.jpg", path.read_bytes(), "image/jpeg")},
     )
     assert response.status_code == 422
