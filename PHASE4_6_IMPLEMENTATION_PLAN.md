@@ -41,6 +41,16 @@ The repository already contains these downstream artifacts:
 
 These files are the intended handoff between preprocessing, PCA, recognition, and evaluation. For the first implementation, load them directly; do not recalculate PCA from raw pixels at API request time.
 
+The Phase 3 artifact has been regenerated from `phase2_dataset.npz` because its previous saved mean/components did not project the available Phase 2 vectors to the saved Phase 3 training projections. Rebuild it from the repository root with:
+
+```powershell
+Push-Location backend
+python -m app.core.pca_artifact
+Pop-Location
+```
+
+The command fits PCA on `X_train` only, projects all three Phase 2 splits, and stores the source SHA-256 plus preprocessing/split metadata. The API continues to load the saved projections; it does not fit PCA per request.
+
 ### PCA preprocessing contract
 
 The PCA artifact expects 6144-dimensional, preprocessed grayscale vectors. A future live-image route must preserve the Phase 2 and Phase 3 pipeline:
@@ -150,7 +160,7 @@ The current saved artifact has 10 unknown identities with 15 samples each. The s
 
 For no-data or degenerate cases, return an explicit error rather than silently choosing zero or infinity.
 
-The initial backend evaluation on the saved artifact measured 80.5% closed-set accuracy on the 200 known test faces. With the seeded threshold (7.19), calibration achieved Youden's J of 0.39 (51% known acceptance and 12% unknown false acceptance); on the held-out test sets, 59.5% of known test faces are accepted and 81.3% of the 75 unknown faces are rejected. These are baseline measurements, not guarantees; Phase 6 should expose the full trade-off and error analysis.
+After rebuilding the PCA artifact from the available Phase 2 vectors, the measured baseline is 79.0% closed-set accuracy on the 200 known test faces. The seeded threshold is 27.0471; calibration achieves Youden's J of 0.3533 (42.0% known acceptance and 6.7% unknown false acceptance). On held-out test data, 49.5% of known test faces are accepted and 89.3% of the 75 unknown faces are rejected; open-set AUC is 0.6895. These measurements supersede the results from the mismatched artifact. They are baselines, not guarantees; Phase 6 should expose the full trade-off and error analysis.
 
 ### 4.4 Expose API routes
 

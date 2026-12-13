@@ -1,7 +1,7 @@
 # Face Detection and Recognition
 
-Face detection and recognition using PCA (Eigenfaces), Euclidean Distance, and
-SVM classification, with performance evaluation and ROC analysis.
+Face detection and recognition using PCA (Eigenfaces), Euclidean distance, and
+performance evaluation with ROC analysis. SVM is currently out of scope.
 
 ## Phase 1 backend setup
 
@@ -41,6 +41,22 @@ Push-Location backend
 python -m pytest -q
 Pop-Location
 ```
+
+### Rebuild the Phase 3 PCA artifact
+
+The Phase 3 model must be fitted from the saved Phase 2 training vectors so
+that its mean and components align with the preprocessing used for live images.
+From the repository root, run:
+
+```powershell
+Push-Location backend
+python -m app.core.pca_artifact
+Pop-Location
+```
+
+This atomically replaces `face_detection_dataset\phase3_pca.npz`, projecting the
+training, known-test, and unknown splits with the same 40-component model. Run
+the backend tests after regeneration to verify projection alignment.
 
 ### 4. Start the API server
 
