@@ -150,7 +150,7 @@ The current saved artifact has 10 unknown identities with 15 samples each. The s
 
 For no-data or degenerate cases, return an explicit error rather than silently choosing zero or infinity.
 
-The initial backend evaluation on the saved artifact measured 80.5% closed-set accuracy on the 200 known test faces. With the seeded threshold (7.19), calibration achieved Youden's J of 0.39 (51% known acceptance and 12% unknown false acceptance); on the held-out test sets, 59.5% of known test faces are accepted and 81.3% of the 75 unknown faces are rejected. These are baseline measurements, not guarantees; Phase 6 should expose the full trade-off and error analysis.
+The initial backend evaluation on the saved artifact measured 80.5% closed-set accuracy on the 200 known test faces. With the seeded threshold (7.19), calibration achieved Youden's J of 0.39 (51% known acceptance and 12% unknown false acceptance); on the held-out test sets, 59.5% of known test faces are accepted and 81.3% of the 75 unknown faces are rejected. Phase 6 measured ROC AUC 0.734 on the combined known/unknown evaluation set. These are baseline measurements, not guarantees; Phase 6 exposes the full trade-off and error analysis.
 
 ### 4.4 Expose API routes
 
