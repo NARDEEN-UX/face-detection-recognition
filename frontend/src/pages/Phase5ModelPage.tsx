@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { AlertCircle, CheckCircle2, Database, LoaderCircle, Play, RotateCcw } from "lucide-react";
 import { getModelOptions, getSavedModels, trainModel } from "../api/phase5Client";
-import type { AppView } from "../components/Sidebar";
 import type { ModelOptions, ModelParameters, ModelType, TrainedModel } from "../types/phase5";
 
 type ParameterField = {
@@ -73,11 +72,9 @@ function requestParameters(modelType: ModelType, values: ModelParameters): Model
 export function Phase5ModelPage({
   selectedModel,
   onSelectModel,
-  onNavigate,
 }: {
   selectedModel: TrainedModel | null;
   onSelectModel: (model: TrainedModel | null) => void;
-  onNavigate: (view: AppView) => void;
 }) {
   const [options, setOptions] = useState<ModelOptions | null>(null);
   const [savedModels, setSavedModels] = useState<TrainedModel[]>([]);
@@ -165,41 +162,20 @@ export function Phase5ModelPage({
     }
   }
 
-  function useSavedModel(model: TrainedModel) {
-    onSelectModel(model);
-    setModelType(model.model_type);
-    setParameters(model.parameters);
-    setError(null);
-    setNotice("Saved model selected. It will be used for evaluation and recognition.");
-  }
-
   const fields = parameterFields[modelType];
 
   return (
     <div className="mx-auto max-w-[1300px] space-y-5 p-5 md:p-8">
       <header>
-        <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.2em] text-violet-600 dark:text-violet-300">Method A · Select and save a recognition method</p>
-        <h2 className="text-3xl font-black tracking-tight text-slate-950 dark:text-white">Choose PCA or a classifier</h2>
+        <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.2em] text-violet-600 dark:text-violet-300">Tab 2 · Live training</p>
+        <h2 className="text-3xl font-black tracking-tight text-slate-950 dark:text-white">Train, save, and reuse a model</h2>
         <p className="mt-2 max-w-3xl text-sm text-slate-500 dark:text-slate-400">
-          Configure a classifier, train or load its exact saved configuration, then evaluate and use that selected model for face recognition.
+          Configure a classifier and train it or load an exact saved match. Choose a model for evaluation or recognition in those tabs.
         </p>
       </header>
 
       {error ? <Message error>{error}</Message> : null}
       {notice ? <Message>{notice}</Message> : null}
-
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-cyan-200 bg-cyan-50 p-4 dark:border-cyan-400/20 dark:bg-cyan-400/5">
-        <div>
-          <p className="text-xs font-bold text-slate-900 dark:text-white">PCA + Euclidean 1-NN</p>
-          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">Use the saved PCA components and nearest-neighbor recognition without training a classifier.</p>
-          <p className="mt-2 text-[10px] font-bold text-cyan-700 dark:text-cyan-300">{selectedModel ? "Not currently active" : "Currently active for evaluation and recognition"}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => { onSelectModel(null); setNotice("PCA + Euclidean 1-NN selected for evaluation and recognition."); setError(null); }} className="rounded-xl border border-cyan-300 px-3 py-2 text-[11px] font-bold text-cyan-800 dark:border-cyan-400/30 dark:text-cyan-200">Use PCA + Euclidean</button>
-          {!selectedModel ? <button type="button" onClick={() => onNavigate("phase6")} className="rounded-xl bg-rose-100 px-3 py-2 text-[11px] font-bold text-rose-700 dark:bg-rose-400/10 dark:text-rose-300">Evaluate</button> : null}
-          {!selectedModel ? <button type="button" onClick={() => onNavigate("phase4")} className="rounded-xl bg-lime-100 px-3 py-2 text-[11px] font-bold text-lime-700 dark:bg-lime-400/10 dark:text-lime-300">Recognize</button> : null}
-        </div>
-      </section>
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(300px,0.9fr)]">
         <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
@@ -260,35 +236,6 @@ export function Phase5ModelPage({
 
         <div className="space-y-5">
           <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-            <h3 className="mb-4 text-sm font-bold text-slate-900 dark:text-white">Selected model</h3>
-            {selectedModel ? (
-              <>
-                <div className="flex items-start gap-3">
-                  <CheckCircle2 className="mt-0.5 shrink-0 text-lime-500" size={19} />
-                  <div className="min-w-0">
-                    <p className="font-bold text-slate-900 dark:text-white">{selectedModel.model_label}</p>
-                    <p className="mt-1 break-all font-mono text-[10px] text-slate-400">{selectedModel.model_id}</p>
-                  </div>
-                </div>
-                <div className="mt-4 grid grid-cols-2 gap-3">
-                  <MiniMetric label="Default threshold" value={selectedModel.threshold.toFixed(4)} />
-                  <MiniMetric label="Calibration J" value={selectedModel.calibration.youden_j.toFixed(3)} />
-                </div>
-                <p className="mt-3 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-                  This saved model is ready for Phase 6 evaluation and Phase 4 recognition.
-                </p>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <button onClick={() => onNavigate("phase6")} className="rounded-lg bg-rose-100 px-3 py-2 text-[11px] font-bold text-rose-700 dark:bg-rose-400/10 dark:text-rose-300">Evaluate model</button>
-                  <button onClick={() => onNavigate("phase4")} className="rounded-lg bg-lime-100 px-3 py-2 text-[11px] font-bold text-lime-700 dark:bg-lime-400/10 dark:text-lime-300">Recognize faces</button>
-                  <button onClick={() => onSelectModel(null)} className="rounded-lg border border-slate-200 px-3 py-2 text-[11px] font-bold text-slate-500 dark:border-slate-700">Clear selection</button>
-                </div>
-              </>
-            ) : (
-              <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">No classifier selected yet. Train or load one to continue to evaluation and recognition.</p>
-            )}
-          </section>
-
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
             <div className="mb-3 flex items-center gap-2">
               <Database size={16} className="text-cyan-500" />
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">Saved configurations</h3>
@@ -296,12 +243,11 @@ export function Phase5ModelPage({
             {savedModels.length ? (
               <div className="max-h-72 space-y-2 overflow-auto">
                 {savedModels.map((model) => (
-                  <div key={model.model_id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+                  <div key={model.model_id} className="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
                     <div className="min-w-0">
                       <p className="truncate text-xs font-bold text-slate-800 dark:text-white">{model.model_label}</p>
                       <p className="truncate font-mono text-[9px] text-slate-400">{JSON.stringify(model.parameters)}</p>
                     </div>
-                    <button onClick={() => useSavedModel(model)} className="shrink-0 rounded-lg border border-cyan-200 px-2.5 py-1.5 text-[10px] font-bold text-cyan-700 dark:border-cyan-400/20 dark:text-cyan-300">Use</button>
                   </div>
                 ))}
               </div>
@@ -323,8 +269,4 @@ function Message({ children, error = false }: { children: string; error?: boolea
       {children}
     </div>
   );
-}
-
-function MiniMetric({ label, value }: { label: string; value: string }) {
-  return <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-950"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">{label}</p><p className="mt-1 font-mono text-sm font-bold text-slate-900 dark:text-white">{value}</p></div>;
 }

@@ -530,4 +530,5 @@ def list_saved_models(models_dir: Path | None = None) -> list[dict[str, Any]]:
             raise ValueError(f"Model metadata at {metadata_path} is invalid")
         metadata["reused"] = True
         saved_models.append(metadata)
+    saved_models.sort(key=lambda model: model["generated_at"], reverse=True)
     return saved_models

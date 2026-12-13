@@ -11,17 +11,19 @@ import {
   YAxis,
 } from "recharts";
 import { evaluateModel } from "../api/phase6Client";
+import { getSavedModels } from "../api/phase5Client";
 import type { EvaluationResult } from "../types/phase6";
 import type { TrainedModel } from "../types/phase5";
 
-export function Phase6EvaluationPage({
-  selectedModel,
-}: {
-  selectedModel: TrainedModel | null;
-}) {
+export function Phase6EvaluationPage() {
+  const [savedModels, setSavedModels] = useState<TrainedModel[]>([]);
+  const [selectedModelId, setSelectedModelId] = useState("");
+  const [modelsReady, setModelsReady] = useState(false);
+  const [modelsError, setModelsError] = useState<string | null>(null);
   const [result, setResult] = useState<EvaluationResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const selectedModel = savedModels.find((model) => model.model_id === selectedModelId) ?? null;
 
   async function loadEvaluation(modelId: string | null, force = false) {
     setLoading(true);
@@ -38,26 +40,32 @@ export function Phase6EvaluationPage({
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setError(null);
-    evaluateModel(selectedModel?.model_id ?? null)
-      .then((evaluation) => { if (active) setResult(evaluation); })
+    getSavedModels()
+      .then(({ models }) => {
+        if (!active) return;
+        setSavedModels(models);
+        setSelectedModelId(models[0]?.model_id ?? "");
+      })
       .catch((cause: unknown) => {
         if (active) {
-          setResult(null);
-          setError(cause instanceof Error ? cause.message : "Could not evaluate the selected model.");
+          setModelsError(cause instanceof Error ? cause.message : "Could not load saved models.");
         }
       })
-      .finally(() => { if (active) setLoading(false); });
+      .finally(() => { if (active) setModelsReady(true); });
     return () => { active = false; };
-  }, [selectedModel?.model_id]);
+  }, []);
+
+  useEffect(() => {
+    if (!modelsReady || modelsError) return;
+    void loadEvaluation(selectedModelId || null);
+  }, [modelsReady, modelsError, selectedModelId]);
 
   return (
     <div className="mx-auto max-w-[1500px] space-y-5 p-5 md:p-8">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.2em] text-rose-600 dark:text-rose-300">Method B · Evaluate the selected recognition method</p>
-          <h2 className="text-3xl font-black tracking-tight text-slate-950 dark:text-white">Evaluation & ROC</h2>
+          <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.2em] text-rose-600 dark:text-rose-300">Tab 3 · Model evaluation</p>
+          <h2 className="text-3xl font-black tracking-tight text-slate-950 dark:text-white">Evaluate a model</h2>
           <p className="mt-2 max-w-3xl text-sm text-slate-500 dark:text-slate-400">
             Held-out known identities measure identity classification. Separate unknown identities measure rejection; calibration identities are excluded from final evaluation.
           </p>
@@ -74,6 +82,33 @@ export function Phase6EvaluationPage({
           </button>
         ) : null}
       </header>
+
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+        <label htmlFor="evaluation-model" className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-500">Choose model to evaluate</label>
+        <select
+          id="evaluation-model"
+          value={selectedModelId}
+          onChange={(event) => { setResult(null); setSelectedModelId(event.target.value); }}
+          disabled={!modelsReady || Boolean(modelsError)}
+          className="w-full max-w-xl rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-900 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+        >
+          <option value="">PCA + Euclidean 1-NN (baseline)</option>
+          {savedModels.map((model) => (
+            <option key={model.model_id} value={model.model_id}>
+              {model.model_label} · {JSON.stringify(model.parameters)}
+            </option>
+          ))}
+        </select>
+        <p role={modelsError ? "alert" : undefined} className={`mt-2 text-[10px] ${modelsError ? "text-rose-600 dark:text-rose-300" : "text-slate-400"}`}>
+          {modelsError
+            ? `Saved models unavailable: ${modelsError}`
+            : modelsReady && savedModels.length
+              ? "The newest saved model is selected by default. You can also choose another saved model or the PCA + Euclidean baseline."
+              : modelsReady
+                ? "No saved classifiers found; the 1-NN baseline is selected."
+                : "Loading saved models…"}
+        </p>
+      </div>
 
       <>
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">

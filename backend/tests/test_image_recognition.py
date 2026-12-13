@@ -74,9 +74,10 @@ def test_image_recognition_supports_grayscale_upload(client):
     assert response.json()["recognition"]["status"] in {"accepted", "rejected"}
 
 
-def test_image_recognition_reports_no_face_without_loading_model(client, monkeypatch):
+@pytest.mark.parametrize("method", ["auto", "haar_calibrated", "haar_raw", "skin"])
+def test_image_recognition_uses_selected_detector_and_skips_model_when_no_face(client, monkeypatch, method):
     image_path = FULL_IMAGE_DIR / "s03" / "03.jpg"
-    monkeypatch.setattr(phase4, "detect_auto", lambda image: None)
+    monkeypatch.setattr(phase4, "detect_with_method", lambda image, selected_method: None)
     monkeypatch.setattr(
         phase4,
         "load_pca_image_model",
@@ -84,13 +85,14 @@ def test_image_recognition_reports_no_face_without_loading_model(client, monkeyp
     )
 
     response = client.post(
-        "/api/v1/phase4/recognize-image",
+        f"/api/v1/phase4/recognize-image?method={method}",
         files={"file": (image_path.name, image_path.read_bytes(), "image/jpeg")},
     )
 
     assert response.status_code == 200
     body = response.json()
     assert body["found"] is False
+    assert body["method_used"] == method
     assert body["recognition"] == {
         "status": "no_face",
         "predicted_label": None,

@@ -79,6 +79,7 @@ def test_model_parameters_are_part_of_saved_model_identity(recognition_data, tmp
     assert reused is False
     assert configured_model.model_id != default_model.model_id
     assert configured_model.parameters["C"] == pytest.approx(0.25)
+    assert list_saved_models(tmp_path)[0]["model_id"] == configured_model.model_id
 
 
 def test_model_identity_changes_when_training_data_changes(recognition_data, tmp_path):

@@ -8,7 +8,7 @@ import numpy as np
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 
-from app.core.detector import detect_auto, encode_image_data_uri
+from app.core.detector import detect_with_method, encode_image_data_uri
 from app.core.euclidean import calibrate_threshold, nearest_neighbors
 from app.core.image_io import decode_uploaded_image
 from app.core.image_recognition import (
@@ -27,7 +27,7 @@ from app.core.recognition_data import (
     RecognitionData,
     load_recognition_data,
 )
-from app.schemas import ImageRecognitionResponse
+from app.schemas import DetectionMethod, ImageRecognitionResponse
 
 
 router = APIRouter(prefix="/api/v1/phase4", tags=["phase4"])
@@ -173,6 +173,7 @@ async def recognize_uploaded_image(
     file: UploadFile = File(...),
     threshold: float | None = Query(default=None, ge=0),
     model_id: str | None = Query(default=None),
+    method: DetectionMethod = Query(default=DetectionMethod.auto),
 ) -> ImageRecognitionResponse:
     if threshold is not None and not np.isfinite(threshold):
         raise HTTPException(status_code=422, detail="Threshold must be finite and non-negative")
@@ -190,11 +191,11 @@ async def recognize_uploaded_image(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     started = time.perf_counter()
-    box = detect_auto(image)
+    box = detect_with_method(image, method)
     if box is None:
         return ImageRecognitionResponse(
             found=False,
-            method_used="auto",
+            method_used=method.value,
             inference_ms=(time.perf_counter() - started) * 1000,
             box=None,
             cropped_face_base64=None,
@@ -260,7 +261,7 @@ async def recognize_uploaded_image(
     cropped_face = image[y1:y2, x1:x2]
     return ImageRecognitionResponse(
         found=True,
-        method_used="auto",
+        method_used=method.value,
         inference_ms=(time.perf_counter() - started) * 1000,
         box=_box_response(box),
         cropped_face_base64=encode_image_data_uri(cropped_face, ".png"),

@@ -76,21 +76,21 @@ def test_detect_endpoint_supports_color_and_grayscale_uploads(client):
     assert gray_response.json()["is_grayscale"] is True
 
 
-def test_detect_endpoint_accepts_auto_hybrid(client):
-    path = FULL_IMAGE_DIR / "s01" / "01.jpg"
-    response = client.post(
-        "/api/v1/phase1/detect?method=auto",
-        files={"file": ("face.jpg", path.read_bytes(), "image/jpeg")},
-    )
-    assert response.status_code == 200
-    assert response.json()["method_used"] == "auto"
-
-
-@pytest.mark.parametrize("method", ["haar_calibrated", "haar_raw", "skin", "not_a_detector"])
-def test_detect_endpoint_rejects_removed_detection_methods(client, method):
+@pytest.mark.parametrize("method", ["auto", "haar_calibrated", "haar_raw", "skin"])
+def test_detect_endpoint_accepts_supported_detection_methods(client, method):
     path = FULL_IMAGE_DIR / "s01" / "01.jpg"
     response = client.post(
         f"/api/v1/phase1/detect?method={method}",
+        files={"file": ("face.jpg", path.read_bytes(), "image/jpeg")},
+    )
+    assert response.status_code == 200
+    assert response.json()["method_used"] == method
+
+
+def test_detect_endpoint_rejects_unknown_detection_method(client):
+    path = FULL_IMAGE_DIR / "s01" / "01.jpg"
+    response = client.post(
+        "/api/v1/phase1/detect?method=not_a_detector",
         files={"file": ("face.jpg", path.read_bytes(), "image/jpeg")},
     )
     assert response.status_code == 422
