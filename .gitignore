@@ -6,3 +6,4 @@
 .venv/
 AI_models/*
 !AI_models/.gitkeep
+face_detection_dataset/auto_hybrid_detection_cache.npz
