@@ -7,32 +7,49 @@ preprocessing or split parameters build the same arrays in memory.
 
 from __future__ import annotations
 
+import hashlib
 import json
+import logging
 import os
 import tempfile
+import zipfile
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
+from threading import RLock
 from typing import Any
 
 import cv2
 import numpy as np
+import pandas as pd
 from scipy import ndimage as ndi
 
 from app.config import (
+    AUTO_DETECTION_CACHE_PATH,
     FALLBACK_TO_GT,
+    LABEL_DIR,
     MIN_IOU,
     PHASE2_NPZ_PATH,
     PREP,
     SPLIT,
 )
-from app.core.dataset import load_ground_truth
+from app.core import detector as detector_core
+from app.core.dataset import clear_dataset_cache, load_ground_truth
 from app.core.detector import detect_auto, encode_image_data_uri, iou
 from app.core.image_io import read_image
 
 
 VALID_EQUALIZATIONS = {"none", "global", "clahe"}
 VALID_NORMALIZATIONS = {"scale01", "zscore", "unit"}
+# Bump when Auto Hybrid logic or the cached result schema changes.
+_DETECTION_CACHE_VERSION = 1
+_LABEL_SOURCE_SIGNATURE: str | None = None
+_DETECTION_CACHE_LOCK = RLock()
+_DETECTION_COLUMNS = (
+    "subject", "img_no", "full_path", "crop_path", "found", "used_gt",
+    "iou", "dx1", "dy1", "dx2", "dy2",
+)
+_LOGGER = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -175,13 +192,120 @@ def preprocess_gray(g: np.ndarray, **kwargs: Any) -> np.ndarray:
     return preprocess_stages(g, **kwargs)[1]
 
 
-@lru_cache(maxsize=1)
-def get_detection_dataframe():
-    """Return the notebook-style detection frame with explicit GT fallback."""
+def _label_source_signature() -> str:
+    if not LABEL_DIR.is_dir():
+        raise FileNotFoundError(f"Label directory does not exist: {LABEL_DIR}")
+    digest = hashlib.sha256()
+    for path in sorted(path for path in LABEL_DIR.iterdir() if path.is_file()):
+        digest.update(path.name.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(path.read_bytes())
+        digest.update(b"\0")
+    return digest.hexdigest()
 
-    frame = load_ground_truth().reset_index(drop=True).copy()
+
+def _detection_input_signature(frame: pd.DataFrame, label_signature: str) -> str:
+    images = []
+    for path in frame["full_path"]:
+        image_path = Path(path)
+        stat = image_path.stat()
+        images.append((str(image_path), stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns))
+    detector_settings = {
+        "cache_version": _DETECTION_CACHE_VERSION,
+        "label_signature": label_signature,
+        "annotations": frame[["subject", "img_no", "x1", "y1", "x2", "y2"]].values.tolist(),
+        "images": images,
+        "auto_hybrid": {
+            "skin_fallback": True,
+            "min_iou": MIN_IOU,
+            "fallback_to_gt": FALLBACK_TO_GT,
+            "haar": {
+                "scale_factor": detector_core.HAAR_SCALE_FACTOR,
+                "min_neighbors": detector_core.HAAR_MIN_NEIGHBORS,
+                "min_size": detector_core.HAAR_MIN_SIZE,
+                "equalize": detector_core.HAAR_EQUALIZE,
+                "width_scale": detector_core.HAAR_WIDTH_SCALE,
+                "height_stretch": detector_core.HAAR_HEIGHT_STRETCH,
+                "vertical_shift": detector_core.HAAR_VERTICAL_SHIFT,
+            },
+            "skin": detector_core.SKIN_PARAMS,
+            "opencv_version": cv2.__version__,
+        },
+    }
+    encoded = json.dumps(detector_settings, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def _load_detection_cache(signature: str, source: pd.DataFrame) -> pd.DataFrame | None:
+    cache_path = AUTO_DETECTION_CACHE_PATH
+    if not cache_path.is_file():
+        return None
+    try:
+        with np.load(cache_path, allow_pickle=False) as archive:
+            if str(archive["signature"].item()) != signature:
+                return None
+            values = {column: archive[column] for column in _DETECTION_COLUMNS}
+        if any(len(values[column]) != len(source) for column in _DETECTION_COLUMNS):
+            raise ValueError("Cached detection rows do not match the dataset size")
+        for column in ("subject", "img_no"):
+            if not np.array_equal(values[column], source[column].to_numpy(dtype=np.int64)):
+                raise ValueError(f"Cached detection column '{column}' does not match the dataset")
+        for column in ("full_path", "crop_path"):
+            expected = source[column].map(str).to_numpy(dtype=str)
+            if not np.array_equal(values[column], expected):
+                raise ValueError(f"Cached detection column '{column}' does not match the dataset")
+        if not np.isfinite(values["iou"]).all():
+            raise ValueError("Cached detection IoU values are not finite")
+    except (EOFError, KeyError, OSError, ValueError, zipfile.BadZipFile) as exc:
+        _LOGGER.warning("Ignoring invalid Auto Hybrid detection cache %s: %s", cache_path, exc)
+        return None
+    return pd.DataFrame(values, columns=_DETECTION_COLUMNS)
+
+
+def _save_detection_cache(frame: pd.DataFrame, signature: str) -> None:
+    path = AUTO_DETECTION_CACHE_PATH
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="wb",
+            prefix=f".{path.stem}.",
+            suffix=".npz",
+            dir=path.parent,
+            delete=False,
+        ) as temporary_file:
+            temporary_path = Path(temporary_file.name)
+            np.savez_compressed(
+                temporary_file,
+                signature=np.asarray(signature),
+                subject=frame["subject"].to_numpy(dtype=np.int64),
+                img_no=frame["img_no"].to_numpy(dtype=np.int64),
+                full_path=frame["full_path"].map(str).to_numpy(dtype=str),
+                crop_path=frame["crop_path"].map(str).to_numpy(dtype=str),
+                found=frame["found"].to_numpy(dtype=np.bool_),
+                used_gt=frame["used_gt"].to_numpy(dtype=np.bool_),
+                iou=frame["iou"].to_numpy(dtype=np.float64),
+                dx1=frame["dx1"].to_numpy(dtype=np.int64),
+                dy1=frame["dy1"].to_numpy(dtype=np.int64),
+                dx2=frame["dx2"].to_numpy(dtype=np.int64),
+                dy2=frame["dy2"].to_numpy(dtype=np.int64),
+            )
+        os.replace(temporary_path, path)
+    finally:
+        if temporary_path is not None and temporary_path.exists():
+            temporary_path.unlink()
+
+
+@lru_cache(maxsize=1)
+def _get_detection_dataframe(signature: str) -> pd.DataFrame:
+    source = load_ground_truth().reset_index(drop=True).copy()
+    cached = _load_detection_cache(signature, source)
+    if cached is not None:
+        _LOGGER.info("Reusing saved Auto Hybrid detection results from %s", AUTO_DETECTION_CACHE_PATH)
+        return cached
+
     rows: list[dict[str, Any]] = []
-    for row in frame.itertuples(index=False):
+    for row in source.itertuples(index=False):
         image_bgr = read_image(row.full_path, cv2.IMREAD_COLOR)
         if image_bgr is None:
             raise FileNotFoundError(f"Could not read {row.full_path}")
@@ -197,8 +321,24 @@ def get_detection_dataframe():
             "found": bool(found), "used_gt": not found, "iou": float(score),
             "dx1": int(box[0]), "dy1": int(box[1]), "dx2": int(box[2]), "dy2": int(box[3]),
         })
-    import pandas as pd
-    return pd.DataFrame(rows)
+    result = pd.DataFrame(rows, columns=_DETECTION_COLUMNS)
+    _save_detection_cache(result, signature)
+    _LOGGER.info("Saved Auto Hybrid detection results to %s", AUTO_DETECTION_CACHE_PATH)
+    return result
+
+
+def get_detection_dataframe() -> pd.DataFrame:
+    """Load saved Auto Hybrid results or detect again when an input changes."""
+
+    global _LABEL_SOURCE_SIGNATURE
+    with _DETECTION_CACHE_LOCK:
+        label_signature = _label_source_signature()
+        if label_signature != _LABEL_SOURCE_SIGNATURE:
+            clear_dataset_cache()
+            _LABEL_SOURCE_SIGNATURE = label_signature
+        frame = load_ground_truth().reset_index(drop=True)
+        signature = _detection_input_signature(frame, label_signature)
+        return _get_detection_dataframe(signature)
 
 
 @lru_cache(maxsize=1)

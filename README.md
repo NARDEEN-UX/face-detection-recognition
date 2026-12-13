@@ -18,6 +18,12 @@ model, and Phase 4 can use the same model for recognition.
 | 5 — Classifiers | SVM, Logistic Regression, KNN, LDA, Random Forest, and Extra Trees; exact-configuration model cache | Training and model-selection studio |
 | 6 — Evaluation | Closed/open-set metrics, confusion matrices, ROC/AUC, and error endpoints | Evaluation plots for the selected model |
 
+Auto Hybrid's dataset detection results are saved in
+`face_detection_dataset\auto_hybrid_detection_cache.npz` and reused while the
+source images, annotations, detector settings, and OpenCV version remain
+unchanged. The cache is regenerated automatically when one of those inputs
+changes.
+
 Phase 3's saved artifact was regenerated from the Phase 2 vectors to ensure
 that live-image projections use the same fitted PCA model as the stored
 training projections. The command below reproduces that artifact.
