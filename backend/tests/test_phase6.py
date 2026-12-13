@@ -122,6 +122,10 @@ def test_phase6_api_routes_return_evaluation_payloads(client):
     assert evaluated.status_code == 200
     assert evaluated.json()["threshold"] == pytest.approx(0.1)
 
+    euclidean = client.post("/api/v1/phase6/evaluate", json={})
+    assert euclidean.status_code == 200
+    assert euclidean.json()["method"] == "euclidean_1nn"
+
 
 def test_phase6_rejects_negative_or_non_finite_threshold(client):
     negative = client.post("/api/v1/phase6/evaluate", json={"threshold": -1})

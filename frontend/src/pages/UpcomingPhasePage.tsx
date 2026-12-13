@@ -1,11 +1,12 @@
 import { ArrowRight, Boxes, CheckCircle2, Clock3, Database, FlaskConical, LockKeyhole } from "lucide-react";
 import type { AppView } from "../components/Sidebar";
 
-type UpcomingView = Exclude<AppView, "overview" | "phase1" | "phase4" | "phase5" | "phase6">;
+type UpcomingView = Exclude<AppView, "overview" | "phase1" | "phase4" | "phase6">;
 
 const detail: Record<UpcomingView, { phase: string; title: string; subtitle: string; input: string; output: string; algorithms: string[]; color: string }> = {
   phase2: { phase: "02", title: "Preprocessing & Split", subtitle: "Make every face comparable before learning begins.", input: "Detected face boxes + raw RGB images", output: "Normalized grayscale vectors with train / test / unknown identities", algorithms: ["Crop with margin", "Equalization + elliptical mask", "Identity-aware split"], color: "violet" },
   phase3: { phase: "03", title: "PCA / Eigenfaces", subtitle: "Compress the face space without losing the signal.", input: "Training face vectors", output: "Mean face, eigenfaces, projections, explained variance", algorithms: ["PCA from scratch", "Small N×N covariance", "Variance / reconstruction analysis"], color: "amber" },
+  phase5: { phase: "05", title: "SVM classifier placeholder", subtitle: "Classifier training is intentionally outside the current Euclidean-only scope.", input: "Phase 3 PCA projections", output: "Not implemented; Phase 4 and Phase 6 currently use Euclidean 1-NN", algorithms: ["Placeholder only", "No SVM training or model selection", "Phase 6 evaluates Euclidean metrics"], color: "violet" },
 };
 
 const colorClasses: Record<string, string> = {
