@@ -75,3 +75,5 @@ export function dataUriToFile(dataUri: string, filename: string): File {
   for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
   return new File([bytes], filename, { type: mime });
 }
+
+export { request };

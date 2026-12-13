@@ -3,6 +3,31 @@
 Face detection and recognition using PCA (Eigenfaces), Euclidean distance, and
 performance evaluation with ROC analysis. SVM is currently out of scope.
 
+## Current project status
+
+The overview's **Ready now: Phase 1 + 4** label refers to interactive website
+studios, not to which pipeline phases or data artifacts exist. Phases 2 and 3
+are represented by the saved dataset and PCA artifacts, but do not yet have
+interactive website pages.
+
+| Phase | Backend / data status | Website status |
+| --- | --- | --- |
+| 1 — Detection | FastAPI detection and dataset endpoints | Detection studio available |
+| 2 — Preprocessing & split | Preprocessed vectors and identity splits in `face_detection_dataset\phase2_dataset.npz` | Planned page |
+| 3 — PCA / Eigenfaces | Aligned PCA model and projections in `face_detection_dataset\phase3_pca.npz` | Planned page |
+| 4 — Euclidean 1-NN | Prediction and image-recognition API | Recognition studio available |
+| 6 — Evaluation | Metrics, confusion matrices, ROC/AUC, and error endpoints | UI page is still a placeholder |
+
+Phase 3's saved artifact was regenerated from the Phase 2 vectors to ensure
+that live-image projections use the same fitted PCA model as the stored
+training projections. The command below reproduces that artifact.
+
+The current measured baseline is 79.0% closed-set accuracy on the 200 known
+test faces. With the calibrated threshold of 27.0471, 49.5% of known test faces
+are accepted, 89.3% of the 75 held-out unknown faces are rejected, and the
+open-set AUC is 0.6895. These are dataset measurements, not guaranteed results
+for new images.
+
 ## Phase 1 backend setup
 
 The Phase 1 FastAPI backend is in `backend/`. The commands below are for
@@ -31,7 +56,7 @@ Then activate the environment again:
 
 ```powershell
 python -m pip install --upgrade pip
-python -m pip install -r backend\requirements.txt
+python -m pip install -r requirements.txt
 ```
 
 ### 3. Run the tests
@@ -119,7 +144,7 @@ nearest-neighbor distance, so higher scores indicate a stronger known-face
 match. Pass `force=true` to the GET routes or POST `/evaluate?force=true` to
 refresh the in-memory evaluation result.
 
-## Phase 1 frontend
+## Web studio
 
 Open a second PowerShell terminal from the repository root after starting the
 backend:
@@ -133,9 +158,12 @@ Pop-Location
 
 The React studio will be available at `http://127.0.0.1:5173`.
 
-Keep both terminals running: the frontend needs the FastAPI server at the same
-time as Vite. If the header says `Backend offline`, make sure the backend
-terminal is still running and click `Retry` in the header.
+The website currently has interactive studios for Phase 1 detection and Phase
+4 recognition. Phase 2 and 3 are upstream data/model artifacts rather than
+interactive screens; Phase 6's backend is available, while its UI remains a
+placeholder. Keep both terminals running: the frontend needs the FastAPI
+server at the same time as Vite. If the header says `Backend offline`, make
+sure the backend terminal is still running and click `Retry` in the header.
 
 After changing frontend styles or the light/dark theme configuration, stop the
 Vite process with `Ctrl+C`, run `npm run dev` again, then hard-refresh the page
