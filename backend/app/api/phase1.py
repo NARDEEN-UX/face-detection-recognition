@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import time
-from typing import Any
 
 import cv2
 import numpy as np
@@ -12,15 +11,12 @@ from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 from app.core.dataset import dataset_summary, get_sample, get_subject_samples
 from app.core.detector import (
     detect_auto,
-    detect_haar_calibrated,
-    detect_haar_raw,
-    detect_skin,
     encode_image_data_uri,
     evaluate_benchmark,
     iou,
     is_grayscale,
 )
-from app.core.image_io import decode_uploaded_image
+from app.core.image_io import decode_uploaded_image, read_image
 from app.schemas import DetectionMethod, DetectionResponse, SampleResponse, SubjectResponse
 
 
@@ -41,57 +37,10 @@ def _decode_upload(contents: bytes) -> np.ndarray:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-def _detect(image: np.ndarray, method: DetectionMethod, *, include_debug: bool = False,
-            skin_params: dict[str, Any] | None = None,
-            haar_params: dict[str, Any] | None = None):
-    skin_params = skin_params or {}
-    haar_params = haar_params or {}
-    raw_haar_params = {key: value for key, value in haar_params.items()
-                       if key in {"scale_factor", "min_neighbors", "min_size", "equalize"}}
-    if method == DetectionMethod.haar_calibrated:
-        return detect_haar_calibrated(image, **haar_params), method.value, None
-    if method == DetectionMethod.haar_raw:
-        return detect_haar_raw(image, **raw_haar_params), method.value, None
-    if method == DetectionMethod.skin:
-        if include_debug:
-            box, debug = detect_skin(image, return_debug=True, **skin_params)
-            return box, method.value, debug
-        return detect_skin(image, **skin_params), method.value, None
-    if method == DetectionMethod.auto:
-        result = detect_auto(
-            image, return_method=True, return_debug=include_debug,
-            skin_params=skin_params, haar_params=haar_params,
-        )
-        if include_debug:
-            return result
-        box, used_method = result
-        return box, used_method, None
-    raise HTTPException(status_code=400, detail="Unsupported detection method")
-
-
-def _tuning_params(cr_min: int | None, cr_max: int | None, cb_min: int | None,
-                   cb_max: int | None, y_min: int | None, scale_factor: float | None,
-                   min_neighbors: int | None, ws: float | None, hs: float | None,
-                   dy: float | None) -> tuple[dict[str, Any], dict[str, Any]]:
-    skin_params = {
-        key: value for key, value in {
-            "cr_min": cr_min, "cr_max": cr_max, "cb_min": cb_min,
-            "cb_max": cb_max, "y_min": y_min,
-        }.items() if value is not None
-    }
-    haar_params = {
-        key: value for key, value in {
-            "scale_factor": scale_factor, "min_neighbors": min_neighbors,
-            "width_scale": ws, "height_stretch": hs, "vertical_shift": dy,
-        }.items() if value is not None
-    }
-    return skin_params, haar_params
-
-
-def _mask_data_uri(mask: np.ndarray | None) -> str | None:
-    if mask is None:
-        return None
-    return encode_image_data_uri((mask.astype(np.uint8) * 255), ".png")
+def _detect(image: np.ndarray, method: DetectionMethod = DetectionMethod.auto):
+    if method is not DetectionMethod.auto:
+        raise HTTPException(status_code=422, detail="Only Auto Hybrid detection is supported")
+    return detect_auto(image), DetectionMethod.auto.value, None
 
 
 def _resize_width(image: np.ndarray, width: int) -> np.ndarray:
@@ -107,17 +56,21 @@ def get_dataset_summary():
 
 
 @router.get("/dataset/sample/{subject}/{img_no}", response_model=SampleResponse)
-def get_dataset_sample(subject: int, img_no: int, overlay: bool = Query(False),
-                       method: DetectionMethod = Query(DetectionMethod.haar_calibrated)):
+def get_dataset_sample(
+    subject: int,
+    img_no: int,
+    overlay: bool = Query(False),
+    method: DetectionMethod = Query(DetectionMethod.auto),
+):
     try:
         sample = get_sample(subject, img_no)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    image_bgr = cv2.imread(sample["full_path"], cv2.IMREAD_COLOR)
+    image_bgr = read_image(sample["full_path"], cv2.IMREAD_COLOR)
     if image_bgr is None:
         raise HTTPException(status_code=404, detail="Full image is not readable")
     image_rgb = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB)
-    crop_bgr = cv2.imread(sample["crop_path"], cv2.IMREAD_COLOR)
+    crop_bgr = read_image(sample["crop_path"], cv2.IMREAD_COLOR)
     sample["image_base64"] = encode_image_data_uri(image_rgb, ".jpg")
     sample["official_crop_base64"] = (
         encode_image_data_uri(cv2.cvtColor(crop_bgr, cv2.COLOR_BGR2RGB), ".jpg")
@@ -137,7 +90,7 @@ def get_dataset_sample(subject: int, img_no: int, overlay: bool = Query(False),
 
 @router.get("/dataset/subject/{subject}", response_model=SubjectResponse)
 def get_dataset_subject(subject: int, overlay: bool = Query(False),
-                        method: DetectionMethod = Query(DetectionMethod.haar_calibrated),
+                        method: DetectionMethod = Query(DetectionMethod.auto),
                         thumbnail_width: int = Query(240, ge=120, le=640)):
     try:
         samples = get_subject_samples(subject)
@@ -146,8 +99,8 @@ def get_dataset_subject(subject: int, overlay: bool = Query(False),
 
     images = []
     for sample in samples:
-        image_bgr = cv2.imread(sample["full_path"], cv2.IMREAD_COLOR)
-        crop_bgr = cv2.imread(sample["crop_path"], cv2.IMREAD_COLOR)
+        image_bgr = read_image(sample["full_path"], cv2.IMREAD_COLOR)
+        crop_bgr = read_image(sample["crop_path"], cv2.IMREAD_COLOR)
         if image_bgr is None or crop_bgr is None:
             continue
         image_rgb = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB)
@@ -179,34 +132,16 @@ def get_dataset_subject(subject: int, overlay: bool = Query(False),
 @router.post("/detect", response_model=DetectionResponse)
 async def detect_uploaded_image(
     file: UploadFile = File(...),
-    method: DetectionMethod = Query(DetectionMethod.haar_calibrated),
+    method: DetectionMethod = Query(DetectionMethod.auto),
     simulate_grayscale: bool = Query(False),
-    include_debug: bool = Query(False),
-    cr_min: int | None = Query(None, ge=0, le=255),
-    cr_max: int | None = Query(None, ge=0, le=255),
-    cb_min: int | None = Query(None, ge=0, le=255),
-    cb_max: int | None = Query(None, ge=0, le=255),
-    y_min: int | None = Query(None, ge=0, le=255),
-    scale_factor: float | None = Query(None, gt=1.0, le=2.0),
-    min_neighbors: int | None = Query(None, ge=1, le=20),
-    ws: float | None = Query(None, gt=0.1, le=2.0),
-    hs: float | None = Query(None, gt=0.1, le=3.0),
-    dy: float | None = Query(None, ge=-1.0, le=1.0),
 ):
     contents = await file.read()
     image = _decode_upload(contents)
     if simulate_grayscale and image.ndim == 3:
         image = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
     gray = is_grayscale(image)
-    skin_params, haar_params = _tuning_params(
-        cr_min, cr_max, cb_min, cb_max, y_min, scale_factor,
-        min_neighbors, ws, hs, dy,
-    )
     started = time.perf_counter()
-    box, method_used, debug = _detect(
-        image, method, include_debug=include_debug,
-        skin_params=skin_params, haar_params=haar_params,
-    )
+    box, method_used, _ = _detect(image, method)
     inference_ms = (time.perf_counter() - started) * 1000
 
     original_rgb = image if image.ndim == 3 else cv2.cvtColor(image, cv2.COLOR_GRAY2RGB)
@@ -225,8 +160,6 @@ async def detect_uploaded_image(
         "box": _box_response(box),
         "annotated_image_base64": encode_image_data_uri(annotated, ".png"),
         "cropped_face_base64": encode_image_data_uri(cropped, ".png") if cropped is not None else None,
-        "skin_mask_base64": _mask_data_uri(debug.get("raw") if debug else None),
-        "cleaned_mask_base64": _mask_data_uri(debug.get("clean") if debug else None),
     }
 
 

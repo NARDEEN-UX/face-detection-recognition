@@ -14,6 +14,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export function getPhase3Summary() { return request<Phase3Summary>("/api/v1/phase3/summary"); }
 export function getEigenfaces(page: number, pageSize = 16) { return request<EigenfacePage>(`/api/v1/phase3/eigenfaces?page=${page}&page_size=${pageSize}`); }
 export function getKAnalysis() { return request<KAnalysis>("/api/v1/phase3/k-analysis"); }
+export function savePcaComponents(k: number) {
+  return request<{ k: number; training_samples: number; known_test_samples: number; unknown_samples: number }>("/api/v1/phase3/components", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ k }),
+  });
+}
 export function reconstructFace(datasetSplit: "train" | "known_test" | "unknown", index: number, k: number, skip = 0) {
   return request<ReconstructionResponse>("/api/v1/phase3/reconstruct", {
     method: "POST", headers: { "Content-Type": "application/json" },

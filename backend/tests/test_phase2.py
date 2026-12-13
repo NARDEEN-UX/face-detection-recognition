@@ -25,8 +25,8 @@ def test_hist_equalize_and_preprocess_stages():
 def test_detection_dataframe_has_expected_gt_fallback_count():
     frame = get_detection_dataframe()
     assert len(frame) == 750
-    assert int(frame["found"].sum()) == 727
-    assert int(frame["used_gt"].sum()) == 23
+    assert int(frame["found"].sum()) == 740
+    assert int(frame["used_gt"].sum()) == 10
 
 
 def test_make_split_is_disjoint_and_reproducible():

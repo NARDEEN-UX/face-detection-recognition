@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from app.api import phase4
 from app.config import FULL_IMAGE_DIR
 from app.core import model_registry
+from app.core.image_io import read_image
 from app.core.model_registry import train_or_load_model
 from app.core.recognition_data import load_recognition_data
 from app.main import app
@@ -59,7 +60,7 @@ def test_image_recognition_uses_the_selected_saved_classifier(client, monkeypatc
 
 def test_image_recognition_supports_grayscale_upload(client):
     image_path = FULL_IMAGE_DIR / "s03" / "03.jpg"
-    gray = cv2.imread(str(image_path), cv2.IMREAD_GRAYSCALE)
+    gray = read_image(image_path, cv2.IMREAD_GRAYSCALE)
     success, encoded = cv2.imencode(".png", gray)
     assert success
 
@@ -75,7 +76,7 @@ def test_image_recognition_supports_grayscale_upload(client):
 
 def test_image_recognition_reports_no_face_without_loading_model(client, monkeypatch):
     image_path = FULL_IMAGE_DIR / "s03" / "03.jpg"
-    monkeypatch.setattr(phase4, "detect_haar_calibrated", lambda image: None)
+    monkeypatch.setattr(phase4, "detect_auto", lambda image: None)
     monkeypatch.setattr(
         phase4,
         "load_pca_image_model",

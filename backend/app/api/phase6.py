@@ -22,6 +22,11 @@ class EvaluationRequest(BaseModel):
     model_id: str | None = None
 
 
+def clear_evaluation_cache() -> None:
+    _cached_evaluation.cache_clear()
+    _cached_classifier_evaluation.cache_clear()
+
+
 def _get_data() -> RecognitionData:
     try:
         return load_recognition_data()

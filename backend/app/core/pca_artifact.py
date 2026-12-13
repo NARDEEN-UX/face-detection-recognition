@@ -61,6 +61,7 @@ def rebuild_phase3_artifact(
     source_path: Path = PHASE2_DATASET_PATH,
     output_path: Path = PCA_ARTIFACT_PATH,
     component_count: int = PCA_COMPONENT_COUNT,
+    clamp_component_count: bool = False,
 ) -> dict[str, int | str]:
     """Fit PCA on Phase 2 training vectors and atomically save all projections."""
 
@@ -85,7 +86,7 @@ def rebuild_phase3_artifact(
         raise ValueError("Known test identities must be present in the training split")
     if set(train_labels.tolist()).intersection(unknown_labels.tolist()):
         raise ValueError("Unknown identities must not overlap the training split")
-    if component_count > min(train.shape[0] - 1, train.shape[1]):
+    if not clamp_component_count and component_count > min(train.shape[0] - 1, train.shape[1]):
         raise ValueError("PCA component count exceeds the maximum training-set rank")
 
     mean = train.mean(axis=0)
@@ -99,9 +100,14 @@ def rebuild_phase3_artifact(
     eigenvalues = eigenvalues[keep]
     eigenvectors = eigenvectors[:, keep]
     if component_count > eigenvalues.size:
-        raise ValueError(
-            f"Requested {component_count} components, but training data has rank {eigenvalues.size}"
-        )
+        if clamp_component_count:
+            component_count = int(eigenvalues.size)
+        else:
+            raise ValueError(
+                f"Requested {component_count} components, but training data has rank {eigenvalues.size}"
+            )
+    if component_count < 1:
+        raise ValueError("Training data has no usable PCA components")
 
     eigenfaces = centered.T @ eigenvectors
     eigenfaces /= np.linalg.norm(eigenfaces, axis=0)

@@ -32,7 +32,7 @@ HAAR_VERTICAL_SHIFT = -0.05
 
 MIN_IOU = 0.3
 FALLBACK_TO_GT = True
-DEFAULT_DETECTOR = "haar_calibrated"
+DEFAULT_DETECTOR = "auto"
 
 # These are the notebook's final Phase 2 controls.  The saved artifact keeps
 # the exact configuration used when it was generated; custom API requests can

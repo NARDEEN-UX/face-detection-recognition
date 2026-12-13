@@ -1,8 +1,25 @@
 """Image decoding helpers shared by upload endpoints."""
 
+from pathlib import Path
+
 import cv2
 import numpy as np
 from numpy.typing import NDArray
+
+
+def read_image(path: str | Path, flags: int = cv2.IMREAD_COLOR) -> NDArray[np.uint8] | None:
+    """Read an image from a path, including paths that OpenCV cannot open directly."""
+
+    try:
+        contents = Path(path).read_bytes()
+    except OSError:
+        return None
+    if not contents:
+        return None
+    try:
+        return cv2.imdecode(np.frombuffer(contents, dtype=np.uint8), flags)
+    except cv2.error:
+        return None
 
 
 def decode_uploaded_image(contents: bytes) -> NDArray[np.uint8]:

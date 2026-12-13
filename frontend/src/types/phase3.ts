@@ -8,6 +8,8 @@ export interface SvdVerification {
 
 export interface Phase3Summary {
   n_train: number;
+  known_test_samples: number;
+  unknown_samples: number;
   pixel_dim: number;
   total_eigenfaces: number;
   k_final: number;

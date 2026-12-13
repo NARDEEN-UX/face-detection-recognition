@@ -11,6 +11,7 @@ from PIL import Image
 from app.config import CROP_IMAGE_DIR, FULL_IMAGE_DIR
 from app.core.dataset import load_ground_truth
 from app.core.detector import center_inside, detect_haar_calibrated, iou
+from app.core.image_io import read_image
 from app.main import app
 
 
@@ -34,7 +35,7 @@ def test_label_mapping_has_all_images_and_exact_crop_sizes():
 
 
 def test_calibrated_haar_detects_first_sample_in_color_and_grayscale():
-    image = cv2.cvtColor(cv2.imread(str(FULL_IMAGE_DIR / "s01" / "01.jpg")), cv2.COLOR_BGR2RGB)
+    image = cv2.cvtColor(read_image(FULL_IMAGE_DIR / "s01" / "01.jpg"), cv2.COLOR_BGR2RGB)
     gt = tuple(load_ground_truth().iloc[0][key] for key in ("x1", "y1", "x2", "y2"))
     color_box = detect_haar_calibrated(image)
     gray_box = detect_haar_calibrated(cv2.cvtColor(image, cv2.COLOR_RGB2GRAY))
@@ -67,7 +68,7 @@ def test_detect_endpoint_supports_color_and_grayscale_uploads(client):
     assert color_body["box"] is not None
     assert color_body["cropped_face_base64"].startswith("data:image/png;base64,")
 
-    image = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
+    image = read_image(path, cv2.IMREAD_GRAYSCALE)
     ok, encoded = cv2.imencode(".png", image)
     assert ok
     gray_response = client.post("/api/v1/phase1/detect", files={"file": ("face.png", encoded.tobytes(), "image/png")})
@@ -75,37 +76,37 @@ def test_detect_endpoint_supports_color_and_grayscale_uploads(client):
     assert gray_response.json()["is_grayscale"] is True
 
 
-@pytest.mark.parametrize("method", ["haar_calibrated", "haar_raw", "skin", "auto"])
-def test_detect_endpoint_accepts_detection_method_enum_values(client, method):
+def test_detect_endpoint_accepts_auto_hybrid(client):
+    path = FULL_IMAGE_DIR / "s01" / "01.jpg"
+    response = client.post(
+        "/api/v1/phase1/detect?method=auto",
+        files={"file": ("face.jpg", path.read_bytes(), "image/jpeg")},
+    )
+    assert response.status_code == 200
+    assert response.json()["method_used"] == "auto"
+
+
+@pytest.mark.parametrize("method", ["haar_calibrated", "haar_raw", "skin", "not_a_detector"])
+def test_detect_endpoint_rejects_removed_detection_methods(client, method):
     path = FULL_IMAGE_DIR / "s01" / "01.jpg"
     response = client.post(
         f"/api/v1/phase1/detect?method={method}",
         files={"file": ("face.jpg", path.read_bytes(), "image/jpeg")},
     )
-    assert response.status_code == 200
-
-
-def test_detect_endpoint_rejects_invalid_detection_method(client):
-    path = FULL_IMAGE_DIR / "s01" / "01.jpg"
-    response = client.post(
-        "/api/v1/phase1/detect?method=not_a_detector",
-        files={"file": ("face.jpg", path.read_bytes(), "image/jpeg")},
-    )
     assert response.status_code == 422
 
 
-def test_detect_endpoint_supports_grayscale_debug_and_tuning(client):
+def test_detect_endpoint_supports_grayscale_with_auto_hybrid(client):
     path = FULL_IMAGE_DIR / "s01" / "01.jpg"
     response = client.post(
-        "/api/v1/phase1/detect?method=skin&simulate_grayscale=true&include_debug=true"
-        "&cr_min=133&cr_max=173&cb_min=77&cb_max=127&y_min=80",
+        "/api/v1/phase1/detect?simulate_grayscale=true",
         files={"file": ("face.jpg", path.read_bytes(), "image/jpeg")},
     )
     assert response.status_code == 200
     body = response.json()
     assert body["is_grayscale"] is True
-    assert body["skin_mask_base64"].startswith("data:image/png;base64,")
-    assert body["cleaned_mask_base64"].startswith("data:image/png;base64,")
+    assert body["method_used"] == "auto"
+    assert "skin_mask_base64" not in body
 
 
 def test_subject_endpoint_returns_all_fifteen_samples(client):

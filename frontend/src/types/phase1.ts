@@ -1,4 +1,4 @@
-export type DetectionMethod = "haar_calibrated" | "haar_raw" | "skin" | "auto";
+export type DetectionMethod = "auto";
 
 export interface Box {
   x1: number;
@@ -17,8 +17,6 @@ export interface DetectionResponse {
   box: Box | null;
   annotated_image_base64: string;
   cropped_face_base64: string | null;
-  skin_mask_base64?: string | null;
-  cleaned_mask_base64?: string | null;
 }
 
 export interface HealthResponse {
@@ -98,17 +96,4 @@ export interface BenchmarkResponse {
   table: BenchmarkRow[];
   worst_cases: Record<string, FailureCase[]>;
   min_iou: number;
-}
-
-export interface DetectionTuning {
-  cr_min?: number;
-  cr_max?: number;
-  cb_min?: number;
-  cb_max?: number;
-  y_min?: number;
-  scale_factor?: number;
-  min_neighbors?: number;
-  ws?: number;
-  hs?: number;
-  dy?: number;
 }

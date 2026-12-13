@@ -191,7 +191,7 @@ export function Phase4RecognitionPage({ selectedModel }: { selectedModel: Traine
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">Recognition result</h3>
-              <p className="mt-1 text-[11px] text-slate-400">Calibrated Haar detection · saved PCA space · {selectedModel?.model_label ?? "Euclidean 1-NN"}</p>
+              <p className="mt-1 text-[11px] text-slate-400">Auto Hybrid detection · saved PCA space · {selectedModel?.model_label ?? "Euclidean 1-NN"}</p>
             </div>
             <span className={`rounded-full border px-3 py-1.5 text-[10px] font-bold ${statusClass}`}>{statusLabel}</span>
           </div>

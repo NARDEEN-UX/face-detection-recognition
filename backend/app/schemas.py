@@ -7,9 +7,6 @@ from pydantic import BaseModel
 
 
 class DetectionMethod(str, Enum):
-    haar_calibrated = "haar_calibrated"
-    haar_raw = "haar_raw"
-    skin = "skin"
     auto = "auto"
 
 
@@ -30,8 +27,6 @@ class DetectionResponse(BaseModel):
     box: BoxResponse | None
     annotated_image_base64: str
     cropped_face_base64: str | None
-    skin_mask_base64: str | None = None
-    cleaned_mask_base64: str | None = None
 
 
 class ImageRecognitionDetails(BaseModel):
@@ -126,6 +121,10 @@ class Phase3ReconstructRequest(BaseModel):
     index: int = 0
     k: int = 40
     skip: int = 0
+
+
+class PCAComponentsRequest(BaseModel):
+    k: int
 
 
 class Phase2SummaryResponse(BaseModel):

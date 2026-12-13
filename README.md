@@ -14,7 +14,7 @@ model, and Phase 4 can use the same model for recognition.
 | 1 — Detection | FastAPI detection and dataset endpoints | Detection studio available |
 | 2 — Preprocessing & split | Preprocessing API and saved vectors/splits in `face_detection_dataset\phase2_dataset.npz` | Preprocessing and split studio |
 | 3 — PCA / Eigenfaces | PCA API and aligned model/projections in `face_detection_dataset\phase3_pca.npz` | Eigenfaces, reconstruction, and analysis studio |
-| 4 — Euclidean 1-NN | Prediction and image-recognition API | Recognition studio available |
+| 4 — Recognition | PCA + Euclidean 1-NN baseline or selected classifier; Auto Hybrid detection | Recognition studio available |
 | 5 — Classifiers | SVM, Logistic Regression, KNN, LDA, Random Forest, and Extra Trees; exact-configuration model cache | Training and model-selection studio |
 | 6 — Evaluation | Closed/open-set metrics, confusion matrices, ROC/AUC, and error endpoints | Evaluation plots for the selected model |
 
@@ -105,14 +105,18 @@ Phase 2 and Phase 3 are registered in the same server:
 - `POST /api/v1/phase2/preview`
 - `GET /api/v1/phase2/compare-options`
 - `POST /api/v1/phase2/split-preview`
+- `POST /api/v1/phase2/split/apply`
 - `GET /api/v1/phase3/summary`
 - `GET /api/v1/phase3/eigenfaces`
 - `POST /api/v1/phase3/reconstruct`
 - `GET /api/v1/phase3/k-analysis`
+- `POST /api/v1/phase3/components`
 
 The normal Phase 2/3 path loads `face_detection_dataset\phase2_dataset.npz`
-and `phase3_pca.npz`. Custom preprocessing or split values are rebuilt in
-memory and do not overwrite those artifacts.
+and `phase3_pca.npz`. Applying a split saves new Phase 2 and Phase 3 artifacts
+together, recalculates the train/test/unknown counts, and keeps their projections
+aligned. Saving a PCA component count rebuilds the Phase 3 artifact so all
+subsequent training, evaluation, and recognition use that K.
 
 Interactive API documentation is available at
 `http://127.0.0.1:8000/docs`.
@@ -131,12 +135,12 @@ Phase 4 routes:
 - `POST /api/v1/phase4/recognize-image`
 - `GET /api/v1/phase4/evaluation`
 
-`POST /api/v1/phase4/predict` expects a JSON object with a `projection` array of
-exactly 40 finite values. An optional non-negative `threshold` overrides the
-calibrated default.
+`POST /api/v1/phase4/predict` expects a JSON object with a `projection` array
+containing one finite value per saved PCA component. An optional non-negative
+`threshold` overrides the calibrated default.
 
 `POST /api/v1/phase4/recognize-image` expects a multipart `file` upload of at
-most 10 MB. It runs calibrated Haar detection, applies the preprocessing
+most 10 MB. It runs Auto Hybrid detection, applies the preprocessing
 settings saved with the PCA artifact, projects the face, and performs Euclidean
 1-NN recognition. An optional non-negative `threshold` overrides the calibrated
 default. The response distinguishes an accepted identity, a rejected/unknown
