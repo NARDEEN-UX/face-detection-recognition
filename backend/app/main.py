@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.phase4 import router as phase4_router
+from app.api.phase6 import router as phase6_router
 from app.api.phase1 import router as phase1_router
 from app.config import dataset_accessible
 
@@ -23,6 +24,7 @@ app.add_middleware(
 )
 app.include_router(phase1_router)
 app.include_router(phase4_router)
+app.include_router(phase6_router)
 
 
 @app.get("/health")
