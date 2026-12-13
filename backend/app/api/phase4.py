@@ -2,24 +2,36 @@
 
 from __future__ import annotations
 
-import numpy as np
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+import time
 
+import numpy as np
+from fastapi import APIRouter, File, HTTPException, Query, UploadFile
+from pydantic import BaseModel, Field
+
+from app.core.detector import detect_haar_calibrated, encode_image_data_uri
 from app.core.euclidean import calibrate_threshold, nearest_neighbors
+from app.core.image_io import decode_uploaded_image
+from app.core.image_recognition import (
+    PCAImageModel,
+    load_pca_image_model,
+    preprocess_detected_face,
+    project_face,
+)
 from app.core.recognition_data import (
     UNKNOWN_SPLIT_SEED,
     RecognitionData,
     load_recognition_data,
 )
+from app.schemas import ImageRecognitionResponse
 
 
 router = APIRouter(prefix="/api/v1/phase4", tags=["phase4"])
+MAX_IMAGE_UPLOAD_BYTES = 10 * 1024 * 1024
 
 
 class ProjectionRequest(BaseModel):
     projection: list[float]
-    threshold: float | None = None
+    threshold: float | None = Field(default=None, ge=0)
 
 
 def _get_data() -> RecognitionData:
@@ -27,6 +39,25 @@ def _get_data() -> RecognitionData:
         return load_recognition_data()
     except (OSError, ValueError) as exc:
         raise HTTPException(status_code=503, detail=f"Recognition data unavailable: {exc}") from exc
+
+
+def _get_image_model() -> PCAImageModel:
+    try:
+        return load_pca_image_model()
+    except (OSError, ValueError) as exc:
+        raise HTTPException(status_code=503, detail=f"Recognition model unavailable: {exc}") from exc
+
+
+def _box_response(box: tuple[int, int, int, int]) -> dict[str, int]:
+    x1, y1, x2, y2 = box
+    return {
+        "x1": int(x1),
+        "y1": int(y1),
+        "x2": int(x2),
+        "y2": int(y2),
+        "width": int(x2 - x1),
+        "height": int(y2 - y1),
+    }
 
 
 @router.get("/summary")
@@ -96,6 +127,85 @@ def predict(request: ProjectionRequest) -> dict:
         "threshold": float(threshold),
         "reference_index": int(result.indices[0]),
     }
+
+
+@router.post("/recognize-image", response_model=ImageRecognitionResponse)
+async def recognize_uploaded_image(
+    file: UploadFile = File(...),
+    threshold: float | None = Query(default=None, ge=0),
+) -> ImageRecognitionResponse:
+    if threshold is not None and not np.isfinite(threshold):
+        raise HTTPException(status_code=422, detail="Threshold must be finite and non-negative")
+
+    try:
+        contents = await file.read(MAX_IMAGE_UPLOAD_BYTES + 1)
+    finally:
+        await file.close()
+    if len(contents) > MAX_IMAGE_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Uploaded image exceeds the 10 MB limit")
+
+    try:
+        image = decode_uploaded_image(contents)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    started = time.perf_counter()
+    box = detect_haar_calibrated(image)
+    if box is None:
+        return ImageRecognitionResponse(
+            found=False,
+            method_used="haar_calibrated",
+            inference_ms=(time.perf_counter() - started) * 1000,
+            box=None,
+            cropped_face_base64=None,
+            recognition={
+                "status": "no_face",
+                "predicted_label": None,
+                "nearest_label": None,
+                "minimum_distance": None,
+                "threshold": None,
+                "known": None,
+            },
+        )
+
+    data = _get_data()
+    model = _get_image_model()
+    if model.components.shape[0] != data.component_count:
+        raise HTTPException(
+            status_code=503,
+            detail="PCA model component count does not match the recognition projections",
+        )
+    try:
+        features = preprocess_detected_face(image, box, model.preprocessing)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=f"Could not preprocess detected face: {exc}") from exc
+    try:
+        projection = project_face(features, model)
+        calibration = calibrate_threshold(data)
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail=f"Could not use saved recognition model: {exc}") from exc
+
+    result = nearest_neighbors(data.train, data.train_labels, projection.reshape(1, -1))
+    distance = float(result.distances[0])
+    selected_threshold = calibration.threshold if threshold is None else float(threshold)
+    accepted = distance <= selected_threshold
+    x1, y1, x2, y2 = box
+    cropped_face = image[y1:y2, x1:x2]
+    return ImageRecognitionResponse(
+        found=True,
+        method_used="haar_calibrated",
+        inference_ms=(time.perf_counter() - started) * 1000,
+        box=_box_response(box),
+        cropped_face_base64=encode_image_data_uri(cropped_face, ".png"),
+        recognition={
+            "status": "accepted" if accepted else "rejected",
+            "predicted_label": int(result.labels[0]) if accepted else None,
+            "nearest_label": int(result.labels[0]),
+            "minimum_distance": distance,
+            "threshold": selected_threshold,
+            "known": accepted,
+        },
+    )
 
 
 @router.get("/evaluation")

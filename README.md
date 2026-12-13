@@ -80,19 +80,27 @@ Interactive API documentation is available at
 ## Phase 4 and Phase 6 backend
 
 The recognition backend uses the saved `face_detection_dataset\phase3_pca.npz`
-projections. Phase 4 currently accepts a PCA projection of 40 values; it does
-not yet run detection, preprocessing, and PCA projection from an uploaded image.
+model and projections. Phase 4 supports both projection-based prediction and
+recognition from an uploaded image.
 
 Phase 4 routes:
 
 - `GET /api/v1/phase4/summary`
 - `GET /api/v1/phase4/threshold-options`
 - `POST /api/v1/phase4/predict`
+- `POST /api/v1/phase4/recognize-image`
 - `GET /api/v1/phase4/evaluation`
 
 `POST /api/v1/phase4/predict` expects a JSON object with a `projection` array of
 exactly 40 finite values. An optional non-negative `threshold` overrides the
 calibrated default.
+
+`POST /api/v1/phase4/recognize-image` expects a multipart `file` upload of at
+most 10 MB. It runs calibrated Haar detection, applies the preprocessing
+settings saved with the PCA artifact, projects the face, and performs Euclidean
+1-NN recognition. An optional non-negative `threshold` overrides the calibrated
+default. The response distinguishes an accepted identity, a rejected/unknown
+face, and an image where no face was detected.
 
 Phase 6 routes:
 
