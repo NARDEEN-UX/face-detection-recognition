@@ -1,7 +1,7 @@
 # Face Detection and Recognition
 
-Face detection and recognition using PCA (Eigenfaces), Euclidean Distance, and
-SVM classification, with performance evaluation and ROC analysis.
+Face detection and recognition using PCA (Eigenfaces) and Euclidean distance,
+with performance evaluation and ROC analysis.
 
 ## Phase 1 backend setup
 
@@ -60,6 +60,40 @@ Useful routes:
 
 Interactive API documentation is available at
 `http://127.0.0.1:8000/docs`.
+
+## Phase 4 and Phase 6 backend
+
+The recognition backend uses the saved `face_detection_dataset\phase3_pca.npz`
+projections. Phase 4 currently accepts a PCA projection of 40 values; it does
+not yet run detection, preprocessing, and PCA projection from an uploaded image.
+
+Phase 4 routes:
+
+- `GET /api/v1/phase4/summary`
+- `GET /api/v1/phase4/threshold-options`
+- `POST /api/v1/phase4/predict`
+- `GET /api/v1/phase4/evaluation`
+
+`POST /api/v1/phase4/predict` expects a JSON object with a `projection` array of
+exactly 40 finite values. An optional non-negative `threshold` overrides the
+calibrated default.
+
+Phase 6 routes:
+
+- `GET /api/v1/phase6/summary`
+- `GET /api/v1/phase6/roc`
+- `GET /api/v1/phase6/confusion`
+- `GET /api/v1/phase6/errors?limit=50`
+- `POST /api/v1/phase6/evaluate`
+
+Phase 6 separates closed-set identity classification from open-set
+known-versus-unknown rejection. The default rejection threshold is selected
+with Youden's J using leave-one-out training distances and half of the unknown
+identities; the other unknown identities are reserved for open-set evaluation.
+The identity split is reproducible with seed 42. ROC scores use the negative
+nearest-neighbor distance, so higher scores indicate a stronger known-face
+match. Pass `force=true` to the GET routes or POST `/evaluate?force=true` to
+refresh the in-memory evaluation result.
 
 ## Phase 1 frontend
 
