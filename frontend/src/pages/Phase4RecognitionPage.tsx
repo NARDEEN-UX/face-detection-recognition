@@ -4,6 +4,7 @@ import { getPhase4Summary, getThresholdOptions, recognizeImage } from "../api/ph
 import { DropzoneUploader } from "../components/DropzoneUploader";
 import { WebcamCapture } from "../components/WebcamCapture";
 import type { ImageRecognitionResponse, Phase4Summary, ThresholdOptions } from "../types/phase4";
+import type { TrainedModel } from "../types/phase5";
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
@@ -11,7 +12,7 @@ function percentage(value: number | undefined): string {
   return value === undefined ? "—" : `${(value * 100).toFixed(1)}%`;
 }
 
-export function Phase4RecognitionPage() {
+export function Phase4RecognitionPage({ selectedModel }: { selectedModel: TrainedModel | null }) {
   const [summary, setSummary] = useState<Phase4Summary | null>(null);
   const [thresholdOptions, setThresholdOptions] = useState<ThresholdOptions | null>(null);
   const [threshold, setThreshold] = useState<number | null>(null);
@@ -28,7 +29,7 @@ export function Phase4RecognitionPage() {
         if (!active) return;
         setSummary(nextSummary);
         setThresholdOptions(nextOptions);
-        setThreshold(nextOptions.default_threshold);
+        setThreshold(selectedModel?.threshold ?? nextOptions.default_threshold);
       })
       .catch((cause: unknown) => {
         if (active) setError(cause instanceof Error ? cause.message : "Recognition settings are unavailable.");
@@ -37,7 +38,7 @@ export function Phase4RecognitionPage() {
         if (active) setLoadingConfig(false);
       });
     return () => { active = false; };
-  }, []);
+  }, [selectedModel?.model_id]);
 
   async function submitRecognition() {
     if (!file) {
@@ -48,15 +49,22 @@ export function Phase4RecognitionPage() {
       setError("The image must be 10 MB or smaller.");
       return;
     }
-    if (threshold === null || !Number.isFinite(threshold) || threshold < 0) {
-      setError("Enter a finite, non-negative rejection threshold.");
+    if (
+      threshold === null
+      || !Number.isFinite(threshold)
+      || threshold < 0
+      || (selectedModel !== null && threshold > 1)
+    ) {
+      setError(selectedModel
+        ? "Enter a finite confidence threshold between 0 and 1."
+        : "Enter a finite, non-negative rejection threshold.");
       return;
     }
 
     setBusy(true);
     setError(null);
     try {
-      setResult(await recognizeImage(file, threshold));
+      setResult(await recognizeImage(file, threshold, selectedModel?.model_id));
     } catch (cause) {
       setResult(null);
       setError(cause instanceof Error ? cause.message : "Image recognition failed.");
@@ -89,7 +97,7 @@ export function Phase4RecognitionPage() {
     <div className="mx-auto max-w-[1500px] p-5 md:p-8">
       <header className="mb-6">
         <div className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-lime-600 dark:text-lime-300">
-          <span className="h-1.5 w-1.5 rounded-full bg-lime-400" /> Phase 4 · Euclidean 1-NN
+          <span className="h-1.5 w-1.5 rounded-full bg-lime-400" /> Phase 4 · Recognition
         </div>
         <h2 className="text-3xl font-black tracking-tight text-slate-950 dark:text-white">Recognize a face</h2>
         <p className="mt-2 max-w-2xl text-sm text-slate-500 dark:text-slate-400">
@@ -97,11 +105,12 @@ export function Phase4RecognitionPage() {
         </p>
       </header>
 
-      <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <SummaryCard label="Known identities" value={summary ? String(summary.known_identities.length) : "—"} detail="Gallery classes" />
         <SummaryCard label="Training projections" value={summary ? String(summary.training_samples) : "—"} detail={`${summary?.feature_count ?? "—"} PCA coefficients`} />
-        <SummaryCard label="Calibrated threshold" value={thresholdOptions ? thresholdOptions.default_threshold.toFixed(2) : "—"} detail="Youden's J operating point" />
-        <SummaryCard label="Calibration J" value={thresholdOptions ? thresholdOptions.youden_j.toFixed(3) : "—"} detail={`${percentage(thresholdOptions?.known_true_accept_rate)} known acceptance`} />
+        <SummaryCard label="Selected model" value={selectedModel?.model_label ?? "Euclidean 1-NN"} detail={selectedModel ? "Saved Phase 5 model" : "Phase 4 baseline"} />
+        <SummaryCard label="Calibrated threshold" value={selectedModel ? selectedModel.threshold.toFixed(3) : thresholdOptions ? thresholdOptions.default_threshold.toFixed(2) : "—"} detail="Youden's J operating point" />
+        <SummaryCard label="Calibration J" value={selectedModel ? selectedModel.calibration.youden_j.toFixed(3) : thresholdOptions ? thresholdOptions.youden_j.toFixed(3) : "—"} detail={`${percentage(selectedModel?.calibration.known_true_accept_rate ?? thresholdOptions?.known_true_accept_rate)} known acceptance`} />
       </div>
 
       {error ? (
@@ -131,12 +140,15 @@ export function Phase4RecognitionPage() {
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Unknown rejection threshold</h3>
             </div>
             <p className="mb-3 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-              Faces farther than this Euclidean distance are reported as unknown. Lower thresholds reject more uncertain matches.
+              {selectedModel
+                ? "Predictions below this known-face confidence are rejected as unknown."
+                : "Faces farther than this Euclidean distance are reported as unknown."} Lower thresholds reject more uncertain matches.
             </p>
             <div className="flex items-center gap-2">
               <input
                 type="number"
                 min="0"
+                max={selectedModel ? "1" : undefined}
                 step="0.1"
                 value={threshold ?? ""}
                 onChange={(event) => setThreshold(event.target.value === "" ? null : Number(event.target.value))}
@@ -146,14 +158,18 @@ export function Phase4RecognitionPage() {
               />
               <button
                 type="button"
-                onClick={() => setThreshold(thresholdOptions?.default_threshold ?? null)}
+                onClick={() => setThreshold(selectedModel?.threshold ?? thresholdOptions?.default_threshold ?? null)}
                 disabled={!thresholdOptions}
                 className="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5 text-[11px] font-bold text-slate-600 transition hover:border-cyan-300 hover:text-cyan-600 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300"
               >
                 <RefreshCcw size={13} /> Calibrated
               </button>
             </div>
-            {thresholdOptions ? (
+            {selectedModel ? (
+              <p className="mt-3 text-[10px] text-slate-400">
+                Calibration: {percentage(selectedModel.calibration.known_true_accept_rate)} known accepted · {percentage(selectedModel.calibration.unknown_false_accept_rate)} unknown false accepts
+              </p>
+            ) : thresholdOptions ? (
               <p className="mt-3 text-[10px] text-slate-400">
                 Calibration: {percentage(thresholdOptions.known_true_accept_rate)} known accepted · {percentage(thresholdOptions.unknown_false_accept_rate)} unknown false accepts
               </p>
@@ -175,7 +191,7 @@ export function Phase4RecognitionPage() {
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">Recognition result</h3>
-              <p className="mt-1 text-[11px] text-slate-400">Calibrated Haar detection · saved PCA space · Euclidean 1-NN</p>
+              <p className="mt-1 text-[11px] text-slate-400">Calibrated Haar detection · saved PCA space · {selectedModel?.model_label ?? "Euclidean 1-NN"}</p>
             </div>
             <span className={`rounded-full border px-3 py-1.5 text-[10px] font-bold ${statusClass}`}>{statusLabel}</span>
           </div>
@@ -204,7 +220,13 @@ export function Phase4RecognitionPage() {
                   ) : null}
                 </div>
 
-                {recognition?.minimum_distance !== null && recognition?.minimum_distance !== undefined ? (
+                {recognition?.score !== null && recognition?.score !== undefined ? (
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    <ResultMetric label="Known confidence" value={`${(recognition.score * 100).toFixed(1)}%`} />
+                    <ResultMetric label="Threshold" value={recognition.threshold?.toFixed(3) ?? "—"} />
+                    <ResultMetric label="Detector time" value={`${result.inference_ms.toFixed(1)} ms`} />
+                  </div>
+                ) : recognition?.minimum_distance !== null && recognition?.minimum_distance !== undefined ? (
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                     <ResultMetric label="Minimum distance" value={recognition.minimum_distance.toFixed(3)} />
                     <ResultMetric label="Threshold" value={recognition.threshold?.toFixed(3) ?? "—"} />
@@ -231,14 +253,14 @@ export function Phase4RecognitionPage() {
               <div>
                 <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-white text-cyan-500 shadow-sm dark:bg-slate-900"><UserRound size={25} /></div>
                 <p className="text-sm font-bold text-slate-700 dark:text-slate-200">Ready to recognize</p>
-                <p className="mt-2 max-w-sm text-xs leading-relaxed text-slate-400">Choose an image, keep the calibrated threshold or adjust it, then run Euclidean nearest-neighbor recognition.</p>
+                <p className="mt-2 max-w-sm text-xs leading-relaxed text-slate-400">Choose an image, keep the calibrated threshold or adjust it, then run {selectedModel?.model_label ?? "Euclidean nearest-neighbor"} recognition.</p>
               </div>
             </div>
           )}
 
           {result ? (
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4 text-[10px] text-slate-400 dark:border-slate-800">
-              <span>{result.method_used.replace(/_/g, " ")} · {summary?.feature_count ?? "—"} PCA coefficients</span>
+              <span>{recognition?.model_type?.replace(/_/g, " ") ?? result.method_used.replace(/_/g, " ")} · {summary?.feature_count ?? "—"} PCA coefficients</span>
               {result.box ? <span>Box: {result.box.width} × {result.box.height}px</span> : <span>Recognition skipped because no face was detected</span>}
             </div>
           ) : null}

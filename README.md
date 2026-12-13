@@ -1,12 +1,13 @@
 # Face Detection and Recognition
 
-Face detection and recognition using PCA (Eigenfaces), Euclidean distance, and
-performance evaluation with ROC analysis. SVM is currently out of scope.
+Face detection and recognition using PCA (Eigenfaces), Euclidean 1-NN, and
+selectable scikit-learn classifiers with open-set rejection and ROC evaluation.
 
 ## Current project status
 
-The website includes interactive studios for Phases 1–4. Phase 6's evaluation
-backend is implemented, while its dedicated UI is still planned.
+The website includes interactive studios for Phases 1–6. Phase 5 trains or
+loads one configured classifier at a time; Phase 6 evaluates that selected
+model, and Phase 4 can use the same model for recognition.
 
 | Phase | Backend / data status | Website status |
 | --- | --- | --- |
@@ -14,7 +15,8 @@ backend is implemented, while its dedicated UI is still planned.
 | 2 — Preprocessing & split | Preprocessing API and saved vectors/splits in `face_detection_dataset\phase2_dataset.npz` | Preprocessing and split studio |
 | 3 — PCA / Eigenfaces | PCA API and aligned model/projections in `face_detection_dataset\phase3_pca.npz` | Eigenfaces, reconstruction, and analysis studio |
 | 4 — Euclidean 1-NN | Prediction and image-recognition API | Recognition studio available |
-| 6 — Evaluation | Metrics, confusion matrices, ROC/AUC, and error endpoints | UI page is still a placeholder |
+| 5 — Classifiers | SVM, Logistic Regression, KNN, LDA, Random Forest, and Extra Trees; exact-configuration model cache | Training and model-selection studio |
+| 6 — Evaluation | Closed/open-set metrics, confusion matrices, ROC/AUC, and error endpoints | Evaluation plots for the selected model |
 
 Phase 3's saved artifact was regenerated from the Phase 2 vectors to ensure
 that live-image projections use the same fitted PCA model as the stored
@@ -115,7 +117,7 @@ memory and do not overwrite those artifacts.
 Interactive API documentation is available at
 `http://127.0.0.1:8000/docs`.
 
-## Phase 4 and Phase 6 backend
+## Phase 4, Phase 5, and Phase 6 backend
 
 The recognition backend uses the saved `face_detection_dataset\phase3_pca.npz`
 model and projections. Phase 4 supports both projection-based prediction and
@@ -140,6 +142,37 @@ settings saved with the PCA artifact, projects the face, and performs Euclidean
 default. The response distinguishes an accepted identity, a rejected/unknown
 face, and an image where no face was detected.
 
+### Phase 5 model training and persistence
+
+Phase 5 trains classifiers using the saved PCA projections. Supported models
+are SVM, Logistic Regression, KNN, LDA, Random Forest, and Extra Trees. Model
+parameters are validated per estimator. The `AI_models/` directory at the
+repository root stores generated model artifacts and is ignored by Git.
+
+Routes:
+
+- `GET /api/v1/phase5/options`
+- `GET /api/v1/phase5/models`
+- `POST /api/v1/phase5/train`
+
+Example request:
+
+```json
+{
+  "model_type": "svm",
+  "parameters": { "kernel": "rbf", "C": 1.0, "gamma": "scale" }
+}
+```
+
+The service reuses a saved artifact only when model type, normalized
+parameters, training/calibration data fingerprint, pipeline version, and
+scikit-learn version match. Otherwise it trains, calibrates an unknown-face
+threshold using out-of-fold known samples plus the calibration unknown
+identities, and atomically saves the result. Set `"force": true` to retrain an
+exact match. The returned `model_id` identifies the selected artifact.
+
+### Phase 6 evaluation and Phase 4 recognition
+
 Phase 6 routes:
 
 - `GET /api/v1/phase6/summary`
@@ -148,14 +181,18 @@ Phase 6 routes:
 - `GET /api/v1/phase6/errors?limit=50`
 - `POST /api/v1/phase6/evaluate`
 
-Phase 6 separates closed-set identity classification from open-set
-known-versus-unknown rejection. The default rejection threshold is selected
-with Youden's J using leave-one-out training distances and half of the unknown
-identities; the other unknown identities are reserved for open-set evaluation.
-The identity split is reproducible with seed 42. ROC scores use the negative
-nearest-neighbor distance, so higher scores indicate a stronger known-face
-match. Pass `force=true` to the GET routes or POST `/evaluate?force=true` to
-refresh the in-memory evaluation result.
+Pass a `model_id` to `POST /api/v1/phase6/evaluate` to evaluate the selected
+Phase 5 artifact. It reports closed-set identity metrics separately from
+open-set rejection metrics, with confusion matrices, ROC/AUC, and error cases.
+Known calibration scores are out-of-fold; unknown calibration identities and
+final unknown evaluation identities are disjoint and selected reproducibly
+with seed 42. The ROC score is the maximum predicted class probability, so
+higher scores indicate a stronger known-face match. `force=true` refreshes the
+in-memory evaluation result.
+
+Pass the same `model_id` to `POST /api/v1/phase4/recognize-image` to use that
+saved classifier after face detection and the saved PCA transform. If no model
+ID is provided, the existing Euclidean 1-NN baseline remains available.
 
 ## Web studio
 
@@ -171,8 +208,8 @@ Pop-Location
 
 The React studio will be available at `http://127.0.0.1:5173`.
 
-The website has interactive studios for Phases 1–4. Phase 6's backend is
-available, while its UI remains a placeholder. Keep both terminals running:
+Train or load one model in Phase 5, evaluate it in Phase 6, and use that
+selected model in the Phase 4 recognition studio. Keep both terminals running:
 the frontend needs the FastAPI server at the same time as Vite. If the header
 says `Backend offline`, make sure the backend terminal is still running and
 click `Retry` in the header.

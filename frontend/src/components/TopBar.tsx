@@ -8,6 +8,7 @@ const viewDetails: Record<AppView, { eyebrow: string; title: string }> = {
   phase2: { eyebrow: "Research workbench · Phase 02", title: "Preprocessing & split studio" },
   phase3: { eyebrow: "Research workbench · Phase 03", title: "PCA / Eigenfaces studio" },
   phase4: { eyebrow: "Research workbench · Phase 04", title: "Euclidean recognition studio" },
+  phase5: { eyebrow: "Research workbench · Phase 05", title: "Classifier training studio" },
   phase6: { eyebrow: "Research workbench · Phase 06", title: "Evaluation & ROC studio" },
 };
 

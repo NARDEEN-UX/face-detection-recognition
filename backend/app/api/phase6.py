@@ -1,4 +1,4 @@
-"""Phase 6 Euclidean evaluation and ROC routes."""
+"""Phase 6 evaluation and ROC routes for the selected recognition method."""
 
 from __future__ import annotations
 
@@ -8,8 +8,9 @@ from functools import lru_cache
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from app.core.evaluation import evaluate_euclidean
+from app.core.evaluation import evaluate_classifier, evaluate_euclidean
 from app.core.euclidean import calibrate_threshold
+from app.core.model_registry import load_saved_model
 from app.core.recognition_data import RecognitionData, load_recognition_data
 
 
@@ -18,6 +19,7 @@ router = APIRouter(prefix="/api/v1/phase6", tags=["phase6"])
 
 class EvaluationRequest(BaseModel):
     threshold: float | None = None
+    model_id: str | None = None
 
 
 def _get_data() -> RecognitionData:
@@ -50,9 +52,49 @@ def _get_evaluation(threshold: float | None, force: bool) -> dict:
     return _cached_evaluation(selected)
 
 
+@lru_cache(maxsize=32)
+def _cached_classifier_evaluation(model_id: str, threshold: float) -> dict:
+    data = _get_data()
+    try:
+        trained_model = load_saved_model(model_id, data)
+        return evaluate_classifier(data, trained_model, threshold)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=f"Saved model is unusable: {exc}") from exc
+
+
+def _get_selected_evaluation(
+    threshold: float | None,
+    force: bool,
+    model_id: str | None,
+) -> dict:
+    if model_id is None:
+        return _get_evaluation(threshold, force)
+    if force:
+        _cached_classifier_evaluation.cache_clear()
+    data = _get_data()
+    try:
+        trained_model = load_saved_model(model_id, data)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=f"Saved model is unusable: {exc}") from exc
+    selected_threshold = trained_model.threshold if threshold is None else threshold
+    if not math.isfinite(selected_threshold) or not 0 <= selected_threshold <= 1:
+        raise HTTPException(
+            status_code=422,
+            detail="Classifier threshold must be a finite value between 0 and 1",
+        )
+    return _cached_classifier_evaluation(model_id, selected_threshold)
+
+
 @router.get("/summary")
-def get_summary(force: bool = Query(False)) -> dict:
-    result = _get_evaluation(None, force)
+def get_summary(
+    force: bool = Query(False),
+    model_id: str | None = Query(None),
+) -> dict:
+    result = _get_selected_evaluation(None, force, model_id)
     return {
         "method": result["method"],
         "generated_at": result["generated_at"],
@@ -74,14 +116,20 @@ def get_summary(force: bool = Query(False)) -> dict:
 
 
 @router.get("/roc")
-def get_roc(force: bool = Query(False)) -> dict:
-    result = _get_evaluation(None, force)
+def get_roc(
+    force: bool = Query(False),
+    model_id: str | None = Query(None),
+) -> dict:
+    result = _get_selected_evaluation(None, force, model_id)
     return {"threshold": result["threshold"], **result["roc"]}
 
 
 @router.get("/confusion")
-def get_confusion(force: bool = Query(False)) -> dict:
-    result = _get_evaluation(None, force)
+def get_confusion(
+    force: bool = Query(False),
+    model_id: str | None = Query(None),
+) -> dict:
+    result = _get_selected_evaluation(None, force, model_id)
     return {
         "closed_set": {
             "labels": result["closed_set"]["labels"],
@@ -98,8 +146,9 @@ def get_confusion(force: bool = Query(False)) -> dict:
 def get_errors(
     limit: int = Query(50, ge=1, le=500),
     force: bool = Query(False),
+    model_id: str | None = Query(None),
 ) -> dict:
-    result = _get_evaluation(None, force)
+    result = _get_selected_evaluation(None, force, model_id)
     return {"total": len(result["errors"]), "items": result["errors"][:limit]}
 
 
@@ -112,4 +161,4 @@ def post_evaluate(
         not math.isfinite(request.threshold) or request.threshold < 0
     ):
         raise HTTPException(status_code=422, detail="Threshold must be finite and non-negative")
-    return _get_evaluation(request.threshold, force)
+    return _get_selected_evaluation(request.threshold, force, request.model_id)

@@ -193,4 +193,7 @@ def test_phase4_routes_are_registered_on_main_application():
         "/api/v1/phase4/predict",
         "/api/v1/phase4/recognize-image",
         "/api/v1/phase4/evaluation",
+        "/api/v1/phase5/options",
+        "/api/v1/phase5/models",
+        "/api/v1/phase5/train",
     }.issubset(route_paths)

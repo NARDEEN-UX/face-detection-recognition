@@ -41,6 +41,9 @@ class ImageRecognitionDetails(BaseModel):
     minimum_distance: float | None
     threshold: float | None
     known: bool | None
+    score: float | None = None
+    model_id: str | None = None
+    model_type: str | None = None
 
 
 class ImageRecognitionResponse(BaseModel):

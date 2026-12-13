@@ -36,5 +36,8 @@ export interface ImageRecognitionResponse {
     minimum_distance: number | null;
     threshold: number | null;
     known: boolean | null;
+    score?: number | null;
+    model_id?: string | null;
+    model_type?: string | null;
   };
 }

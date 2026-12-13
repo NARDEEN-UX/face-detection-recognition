@@ -1,12 +1,11 @@
 import { ArrowRight, Boxes, CheckCircle2, Clock3, Database, FlaskConical, LockKeyhole } from "lucide-react";
 import type { AppView } from "../components/Sidebar";
 
-type UpcomingView = Exclude<AppView, "overview" | "phase1" | "phase4">;
+type UpcomingView = Exclude<AppView, "overview" | "phase1" | "phase4" | "phase5" | "phase6">;
 
 const detail: Record<UpcomingView, { phase: string; title: string; subtitle: string; input: string; output: string; algorithms: string[]; color: string }> = {
   phase2: { phase: "02", title: "Preprocessing & Split", subtitle: "Make every face comparable before learning begins.", input: "Detected face boxes + raw RGB images", output: "Normalized grayscale vectors with train / test / unknown identities", algorithms: ["Crop with margin", "Equalization + elliptical mask", "Identity-aware split"], color: "violet" },
   phase3: { phase: "03", title: "PCA / Eigenfaces", subtitle: "Compress the face space without losing the signal.", input: "Training face vectors", output: "Mean face, eigenfaces, projections, explained variance", algorithms: ["PCA from scratch", "Small N×N covariance", "Variance / reconstruction analysis"], color: "amber" },
-  phase6: { phase: "06", title: "Evaluation & ROC", subtitle: "Turn model behavior into evidence you can defend.", input: "Predictions, scores, and held-out identities", output: "Accuracy, confusion matrix, ROC curves, AUC", algorithms: ["Threshold sweep", "ROC / AUC", "Error gallery + final report"], color: "rose" },
 };
 
 const colorClasses: Record<string, string> = {
