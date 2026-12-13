@@ -141,12 +141,16 @@ Do not use brute-force Python loops where NumPy matrix operations are sufficient
 Do not tune the threshold on the same samples used to report final test metrics. The current artifacts provide training, known-test, and unknown-test sets, but no separate threshold-validation split. Establish a reproducible calibration protocol before evaluating:
 
 1. Derive known calibration distances from training data using leave-one-out matching, excluding each sample from its own reference set.
-2. Reserve a documented subset of unknown identities/samples from `P_unk` for threshold calibration; keep the remainder untouched for final open-set evaluation.
+2. Split the sorted unknown identity labels with `numpy.random.default_rng(42)`; use half for threshold calibration and keep the remaining identities untouched for final open-set evaluation.
 3. Sweep candidate thresholds on calibration scores and optimize a documented metric, initially Youden's J statistic.
 4. Freeze the selected threshold before calculating final test metrics.
 5. Include the calibration protocol and selected threshold in the evaluation payload.
 
+The current saved artifact has 10 unknown identities with 15 samples each. The seeded split reserves five identities (75 samples) for calibration and five (75 samples) for final open-set evaluation.
+
 For no-data or degenerate cases, return an explicit error rather than silently choosing zero or infinity.
+
+The initial backend evaluation on the saved artifact measured 80.5% closed-set accuracy on the 200 known test faces. With the seeded threshold (7.19), calibration achieved Youden's J of 0.39 (51% known acceptance and 12% unknown false acceptance); on the held-out test sets, 59.5% of known test faces are accepted and 81.3% of the 75 unknown faces are rejected. These are baseline measurements, not guarantees; Phase 6 should expose the full trade-off and error analysis.
 
 ### 4.4 Expose API routes
 
@@ -299,7 +303,7 @@ frontend/src/types/                 # Recognition API types, after backend is co
 ## 9. Acceptance Criteria
 
 - Euclidean prediction uses PCA projections, not raw 6144-pixel vectors.
-- Known test samples can be classified across 50 identities.
+- Known test samples can be classified across the 40 known identities in the saved PCA artifact.
 - Unknown test samples can be rejected at a configurable threshold.
 - Closed-set and open-set metrics are separate and clearly labeled.
 - ROC uses a consistent known/unknown score.
