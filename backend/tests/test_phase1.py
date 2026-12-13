@@ -10,7 +10,7 @@ from PIL import Image
 
 from app.config import CROP_IMAGE_DIR, FULL_IMAGE_DIR
 from app.core.dataset import load_ground_truth
-from app.core.detector import center_inside, detect_haar_calibrated, iou
+from app.core.detector import center_inside, detect_auto, iou
 from app.core.image_io import read_image
 from app.main import app
 
@@ -34,11 +34,11 @@ def test_label_mapping_has_all_images_and_exact_crop_sizes():
             assert crop.size == (row.box_w, row.box_h)
 
 
-def test_calibrated_haar_detects_first_sample_in_color_and_grayscale():
+def test_auto_hybrid_detects_first_sample_in_color_and_grayscale():
     image = cv2.cvtColor(read_image(FULL_IMAGE_DIR / "s01" / "01.jpg"), cv2.COLOR_BGR2RGB)
     gt = tuple(load_ground_truth().iloc[0][key] for key in ("x1", "y1", "x2", "y2"))
-    color_box = detect_haar_calibrated(image)
-    gray_box = detect_haar_calibrated(cv2.cvtColor(image, cv2.COLOR_RGB2GRAY))
+    color_box = detect_auto(image)
+    gray_box = detect_auto(cv2.cvtColor(image, cv2.COLOR_RGB2GRAY))
     assert color_box is not None and iou(color_box, gt) >= 0.5
     assert gray_box is not None and iou(gray_box, gt) >= 0.5
 
