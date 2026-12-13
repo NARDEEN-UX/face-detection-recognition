@@ -1,5 +1,4 @@
 import {
-  Activity,
   BarChart3,
   Brain,
   ChartNoAxesCombined,
@@ -11,7 +10,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
-export type AppView = "overview" | "phase1" | "phase2" | "phase3" | "phase4" | "phase5" | "phase6";
+export type AppView = "overview" | "phase1" | "phase2" | "phase3" | "phase4" | "phase6";
 
 interface NavItem {
   id: AppView;
@@ -27,7 +26,6 @@ const items: NavItem[] = [
   { id: "phase2", label: "Preprocessing & Split", sublabel: "Normalize · partition", icon: SlidersHorizontal },
   { id: "phase3", label: "PCA / Eigenfaces", sublabel: "Find the face space", icon: Brain },
   { id: "phase4", label: "Method A · Euclidean", sublabel: "Nearest-neighbor baseline", icon: GitCompareArrows },
-  { id: "phase5", label: "Method B · SVM", sublabel: "Learned identity boundary", icon: Activity },
   { id: "phase6", label: "Evaluation & ROC", sublabel: "Prove the result", icon: ChartNoAxesCombined },
 ];
 
@@ -73,7 +71,7 @@ export function Sidebar({ view, onNavigate }: { view: AppView; onNavigate: (view
 
       <div className="mt-auto rounded-2xl border border-cyan-200 bg-cyan-50 p-4 dark:border-cyan-400/20 dark:bg-cyan-400/5">
         <div className="mb-2 flex items-center gap-2 text-cyan-700 dark:text-cyan-300"><BarChart3 size={16} /><span className="text-xs font-bold">Pipeline signal</span></div>
-        <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">Detection is live. The downstream recognition workspaces are staged and ready for the next dataset handoff.</p>
+        <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">Phase 1 detection and Phase 4 Euclidean recognition are live. Phase 6 evaluation is the next UI milestone.</p>
       </div>
     </aside>
   );
