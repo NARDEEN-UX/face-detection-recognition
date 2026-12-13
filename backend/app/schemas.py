@@ -1,7 +1,7 @@
 """Pydantic models shared by the Phase 1 API."""
 
 from enum import Enum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel
 
@@ -32,6 +32,24 @@ class DetectionResponse(BaseModel):
     cropped_face_base64: str | None
     skin_mask_base64: str | None = None
     cleaned_mask_base64: str | None = None
+
+
+class ImageRecognitionDetails(BaseModel):
+    status: Literal["no_face", "accepted", "rejected"]
+    predicted_label: int | None
+    nearest_label: int | None
+    minimum_distance: float | None
+    threshold: float | None
+    known: bool | None
+
+
+class ImageRecognitionResponse(BaseModel):
+    found: bool
+    method_used: str
+    inference_ms: float
+    box: BoxResponse | None
+    cropped_face_base64: str | None
+    recognition: ImageRecognitionDetails
 
 
 class HealthResponse(BaseModel):

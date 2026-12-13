@@ -53,7 +53,7 @@ The command fits PCA on `X_train` only, projects all three Phase 2 splits, and s
 
 ### PCA preprocessing contract
 
-The PCA artifact expects 6144-dimensional, preprocessed grayscale vectors. A future live-image route must preserve the Phase 2 and Phase 3 pipeline:
+The PCA artifact expects 6144-dimensional, preprocessed grayscale vectors. The live-image route preserves the Phase 2 and Phase 3 pipeline:
 
 1. Use the detected face box.
 2. Crop with the configured margin.
@@ -62,6 +62,8 @@ The PCA artifact expects 6144-dimensional, preprocessed grayscale vectors. A fut
 5. Apply the saved preprocessing/equalization settings.
 6. Project with `mean` and `components` from `phase3_pca.npz`.
 7. Pass the resulting 40-coefficient vector to the classifier.
+
+The preprocessing settings are loaded from the PCA artifact metadata rather than duplicated as API defaults. The route returns a distinct `no_face` result when calibrated Haar detection does not find a face.
 
 ## 3. Implementation Design
 
@@ -169,11 +171,10 @@ Add routes under `/api/v1/phase4`:
 - `GET /summary`
 - `GET /threshold-options`
 - `POST /predict`
+- `POST /recognize-image`
 - `GET /evaluation`
 
-The `predict` route initially accepts a 40-element projection in JSON for deterministic testing. The initial backend deliverable is projection-based; image upload and preprocessing integration should only be added if the existing Phase 2/3 contract can be reproduced and verified reliably.
-
-If live face recognition is added, expose it as a separate route that performs the complete image-to-PCA-to-Euclidean pipeline using the saved preprocessing settings and PCA components. Do not mix that integration into the first projection-based classifier milestone.
+The `predict` route accepts a 40-element projection in JSON for deterministic testing. The `recognize-image` route accepts an image upload, uses calibrated Haar detection, applies the saved Phase 2 preprocessing, projects with the Phase 3 PCA model, and runs Euclidean 1-NN with the calibrated threshold. A caller may provide a non-negative threshold override. Images larger than 10 MB are rejected, invalid image data returns a client error, and a missing face is reported explicitly without attempting classification.
 
 ### 4.5 Add focused backend tests
 
@@ -184,6 +185,8 @@ Use existing pytest patterns:
 - verify nearest labels are correct
 - verify unknown identities are rejected when the threshold is exceeded
 - verify malformed or wrong-sized projections return validation errors
+- verify image uploads follow the saved preprocessing/PCA transform and can recognize a training face
+- verify no-face, invalid-image, and oversized-upload outcomes
 - verify known test accuracy and unknown rejection are measurable
 
 ## 5. Phase 6 Tasks
@@ -313,6 +316,7 @@ frontend/src/types/                 # Recognition API types, after backend is co
 ## 9. Acceptance Criteria
 
 - Euclidean prediction uses PCA projections, not raw 6144-pixel vectors.
+- Uploaded faces use the saved Phase 2 preprocessing and Phase 3 PCA transform before Euclidean 1-NN.
 - Known test samples can be classified across the 40 known identities in the saved PCA artifact.
 - Unknown test samples can be rejected at a configurable threshold.
 - Closed-set and open-set metrics are separate and clearly labeled.

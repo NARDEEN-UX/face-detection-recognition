@@ -20,6 +20,7 @@ from app.core.detector import (
     iou,
     is_grayscale,
 )
+from app.core.image_io import decode_uploaded_image
 from app.schemas import DetectionMethod, DetectionResponse, SampleResponse, SubjectResponse
 
 
@@ -34,17 +35,10 @@ def _box_response(box: tuple[int, int, int, int] | None) -> dict | None:
 
 
 def _decode_upload(contents: bytes) -> np.ndarray:
-    array = np.frombuffer(contents, dtype=np.uint8)
-    image = cv2.imdecode(array, cv2.IMREAD_UNCHANGED)
-    if image is None:
-        raise HTTPException(status_code=400, detail="Uploaded file is not a supported image")
-    if image.ndim == 2:
-        return image
-    if image.shape[2] == 4:
-        image = cv2.cvtColor(image, cv2.COLOR_BGRA2RGB)
-    else:
-        image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-    return image
+    try:
+        return decode_uploaded_image(contents)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 def _detect(image: np.ndarray, method: DetectionMethod, *, include_debug: bool = False,
