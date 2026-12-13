@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from app.core.euclidean import calibrate_threshold, nearest_neighbors
 from app.core.recognition_data import (
@@ -19,7 +19,7 @@ router = APIRouter(prefix="/api/v1/phase4", tags=["phase4"])
 
 class ProjectionRequest(BaseModel):
     projection: list[float]
-    threshold: float | None = Field(default=None, ge=0)
+    threshold: float | None = None
 
 
 def _get_data() -> RecognitionData:
@@ -70,6 +70,10 @@ def get_threshold_options() -> dict:
 @router.post("/predict")
 def predict(request: ProjectionRequest) -> dict:
     data = _get_data()
+    if request.threshold is not None and (
+        not np.isfinite(request.threshold) or request.threshold < 0
+    ):
+        raise HTTPException(status_code=422, detail="Threshold must be finite and non-negative")
     projection = np.asarray(request.projection, dtype=np.float64)
     if projection.ndim != 1 or projection.shape[0] != data.component_count:
         raise HTTPException(
