@@ -5,16 +5,14 @@ performance evaluation with ROC analysis. SVM is currently out of scope.
 
 ## Current project status
 
-The overview's **Ready now: Phase 1 + 4** label refers to interactive website
-studios, not to which pipeline phases or data artifacts exist. Phases 2 and 3
-are represented by the saved dataset and PCA artifacts, but do not yet have
-interactive website pages.
+The website includes interactive studios for Phases 1–4. Phase 6's evaluation
+backend is implemented, while its dedicated UI is still planned.
 
 | Phase | Backend / data status | Website status |
 | --- | --- | --- |
 | 1 — Detection | FastAPI detection and dataset endpoints | Detection studio available |
-| 2 — Preprocessing & split | Preprocessed vectors and identity splits in `face_detection_dataset\phase2_dataset.npz` | Planned page |
-| 3 — PCA / Eigenfaces | Aligned PCA model and projections in `face_detection_dataset\phase3_pca.npz` | Planned page |
+| 2 — Preprocessing & split | Preprocessing API and saved vectors/splits in `face_detection_dataset\phase2_dataset.npz` | Preprocessing and split studio |
+| 3 — PCA / Eigenfaces | PCA API and aligned model/projections in `face_detection_dataset\phase3_pca.npz` | Eigenfaces, reconstruction, and analysis studio |
 | 4 — Euclidean 1-NN | Prediction and image-recognition API | Recognition studio available |
 | 6 — Evaluation | Metrics, confusion matrices, ROC/AUC, and error endpoints | UI page is still a placeholder |
 
@@ -28,7 +26,7 @@ are accepted, 89.3% of the 75 held-out unknown faces are rejected, and the
 open-set AUC is 0.6895. These are dataset measurements, not guaranteed results
 for new images.
 
-## Phase 1 backend setup
+## Backend setup
 
 The Phase 1 FastAPI backend is in `backend/`. The commands below are for
 Windows PowerShell and should be run from the repository root.
@@ -99,6 +97,21 @@ Useful routes:
 - `POST /api/v1/phase1/detect`
 - `GET /api/v1/phase1/benchmark`
 
+Phase 2 and Phase 3 are registered in the same server:
+
+- `GET /api/v1/phase2/summary`
+- `POST /api/v1/phase2/preview`
+- `GET /api/v1/phase2/compare-options`
+- `POST /api/v1/phase2/split-preview`
+- `GET /api/v1/phase3/summary`
+- `GET /api/v1/phase3/eigenfaces`
+- `POST /api/v1/phase3/reconstruct`
+- `GET /api/v1/phase3/k-analysis`
+
+The normal Phase 2/3 path loads `face_detection_dataset\phase2_dataset.npz`
+and `phase3_pca.npz`. Custom preprocessing or split values are rebuilt in
+memory and do not overwrite those artifacts.
+
 Interactive API documentation is available at
 `http://127.0.0.1:8000/docs`.
 
@@ -158,12 +171,11 @@ Pop-Location
 
 The React studio will be available at `http://127.0.0.1:5173`.
 
-The website currently has interactive studios for Phase 1 detection and Phase
-4 recognition. Phase 2 and 3 are upstream data/model artifacts rather than
-interactive screens; Phase 6's backend is available, while its UI remains a
-placeholder. Keep both terminals running: the frontend needs the FastAPI
-server at the same time as Vite. If the header says `Backend offline`, make
-sure the backend terminal is still running and click `Retry` in the header.
+The website has interactive studios for Phases 1–4. Phase 6's backend is
+available, while its UI remains a placeholder. Keep both terminals running:
+the frontend needs the FastAPI server at the same time as Vite. If the header
+says `Backend offline`, make sure the backend terminal is still running and
+click `Retry` in the header.
 
 After changing frontend styles or the light/dark theme configuration, stop the
 Vite process with `Ctrl+C`, run `npm run dev` again, then hard-refresh the page

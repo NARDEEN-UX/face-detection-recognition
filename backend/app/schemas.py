@@ -1,4 +1,4 @@
-"""Pydantic models shared by the Phase 1 API."""
+"""Pydantic models shared by the API phases."""
 
 from enum import Enum
 from typing import Any, Literal
@@ -87,3 +87,64 @@ class SubjectImageResponse(BaseModel):
 class SubjectResponse(BaseModel):
     subject: int
     images: list[SubjectImageResponse]
+
+
+class Phase2Prep(BaseModel):
+    margin: float = 0.0
+    width: int = 64
+    height: int = 96
+    he: str = "clahe"
+    clip: float = 2.0
+    tile: int = 4
+    blur: float = 0.0
+    mask: bool = True
+    mask_scale: float = 1.0
+    norm: str = "scale01"
+
+
+class Phase2Split(BaseModel):
+    n_unknown: int = 10
+    n_train: int = 10
+    seed: int = 0
+    mode: str = "random"
+
+
+class Phase2PreviewRequest(Phase2Prep):
+    subject: int | None = None
+    img_no: int | None = None
+
+
+class Phase2SplitPreviewRequest(Phase2Split):
+    pass
+
+
+class Phase3ReconstructRequest(BaseModel):
+    dataset_split: str = "train"
+    index: int = 0
+    k: int = 40
+    skip: int = 0
+
+
+class Phase2SummaryResponse(BaseModel):
+    prep: dict[str, Any]
+    split: dict[str, Any]
+    counts: dict[str, int]
+    summary: dict[str, dict[str, float | int]]
+    train_mean_face: str
+    random_faces: list[str]
+    random_face_labels: list[str] = []
+
+
+class Phase3SummaryResponse(BaseModel):
+    n_train: int
+    pixel_dim: int
+    total_eigenfaces: int
+    k_final: int
+    skip_final: int
+    variance_kept_pct: float
+    k90: int
+    k95: int
+    k99: int
+    k_best: int
+    svd_verification: dict[str, float | int]
+    mean_face: str

@@ -5,14 +5,15 @@ export default {
   theme: {
     extend: {
       colors: {
-        canvas: "#0a0f1d",
-        panel: "#111827",
-        line: "#253149",
+        canvas: "#172033",
+        panel: "#24344a",
+        line: "#3b4b63",
         ink: "#f8fafc",
         muted: "#94a3b8",
-        cyan: "#22d3ee",
-        lime: "#a3e635",
-        amber: "#fbbf24",
+        slate: {
+          900: "#24344a",
+          950: "#172033",
+        },
       },
       boxShadow: {
         glow: "0 0 0 1px rgba(34,211,238,.12), 0 20px 60px rgba(2,8,23,.35)",
