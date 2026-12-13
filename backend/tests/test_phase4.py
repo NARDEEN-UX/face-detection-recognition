@@ -146,6 +146,21 @@ def test_predict_rejects_wrong_projection_size(client):
     assert response.status_code == 422
 
 
+def test_predict_rejects_invalid_threshold(client):
+    negative = client.post(
+        "/api/v1/phase4/predict",
+        json={"projection": [0.0, 0.0], "threshold": -1},
+    )
+    assert negative.status_code == 422
+
+    overflow = client.post(
+        "/api/v1/phase4/predict",
+        content='{"projection":[0,0],"threshold":1e309}',
+        headers={"content-type": "application/json"},
+    )
+    assert overflow.status_code == 422
+
+
 def test_summary_and_known_evaluation_report_expected_data(client):
     summary = client.get("/api/v1/phase4/summary")
     assert summary.status_code == 200
