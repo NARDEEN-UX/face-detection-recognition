@@ -4,6 +4,9 @@ from fastapi.testclient import TestClient
 
 from app.api import phase4
 from app.config import FULL_IMAGE_DIR
+from app.core import model_registry
+from app.core.model_registry import train_or_load_model
+from app.core.recognition_data import load_recognition_data
 from app.main import app
 
 
@@ -30,6 +33,28 @@ def test_image_recognition_projects_training_face_with_saved_preprocessing(clien
     assert body["recognition"]["minimum_distance"] == pytest.approx(0.0, abs=1e-8)
     expected_threshold = client.get("/api/v1/phase4/threshold-options").json()["default_threshold"]
     assert body["recognition"]["threshold"] == pytest.approx(expected_threshold)
+
+
+def test_image_recognition_uses_the_selected_saved_classifier(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(model_registry, "AI_MODELS_DIR", tmp_path / "AI_models")
+    trained_model, reused = train_or_load_model(
+        load_recognition_data(),
+        "logistic_regression",
+    )
+    assert reused is False
+    image_path = FULL_IMAGE_DIR / "s03" / "03.jpg"
+
+    response = client.post(
+        f"/api/v1/phase4/recognize-image?model_id={trained_model.model_id}",
+        files={"file": (image_path.name, image_path.read_bytes(), "image/jpeg")},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["recognition"]["model_id"] == trained_model.model_id
+    assert body["recognition"]["model_type"] == "logistic_regression"
+    assert body["recognition"]["score"] is not None
+    assert body["recognition"]["threshold"] == pytest.approx(trained_model.threshold)
 
 
 def test_image_recognition_supports_grayscale_upload(client):
@@ -72,6 +97,9 @@ def test_image_recognition_reports_no_face_without_loading_model(client, monkeyp
         "minimum_distance": None,
         "threshold": None,
         "known": None,
+        "score": None,
+        "model_id": None,
+        "model_type": None,
     }
 
 

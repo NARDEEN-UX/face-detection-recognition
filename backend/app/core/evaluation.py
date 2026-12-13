@@ -9,6 +9,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from app.core.euclidean import calibrate_threshold, nearest_neighbors
+from app.core.model_registry import TrainedModel, predict_classifier
 from app.core.recognition_data import RecognitionData
 
 
@@ -257,6 +258,106 @@ def evaluate_euclidean(data: RecognitionData, threshold: float | None = None) ->
             "labels": [int(value) for value in class_labels],
             "confusion_matrix": closed_matrix.tolist(),
             "correct": int(np.count_nonzero(known_predictions.labels == data.known_test_labels)),
+            "samples": int(data.known_test.shape[0]),
+        },
+        "open_set": open_metrics,
+        "roc": roc,
+        "errors": errors,
+    }
+
+
+def evaluate_classifier(
+    data: RecognitionData,
+    trained_model: TrainedModel,
+    threshold: float | None = None,
+) -> dict[str, Any]:
+    """Evaluate one saved classifier on the held-out known and unknown partitions."""
+
+    selected_threshold = trained_model.threshold if threshold is None else threshold
+    if not np.isfinite(selected_threshold) or not 0 <= selected_threshold <= 1:
+        raise ValueError("Classifier threshold must be a finite value between 0 and 1")
+
+    known_predictions, known_scores = predict_classifier(trained_model, data.known_test)
+    unknown_mask = np.isin(data.unknown_labels, data.unknown_evaluation_labels)
+    unknown_projections = data.unknown[unknown_mask]
+    unknown_labels = data.unknown_labels[unknown_mask]
+    if unknown_projections.shape[0] == 0:
+        raise ValueError("The PCA artifact has no unknown samples in the evaluation partition")
+    unknown_predictions, unknown_scores = predict_classifier(trained_model, unknown_projections)
+
+    class_labels = np.unique(data.train_labels)
+    closed_matrix = build_confusion_matrix(
+        data.known_test_labels,
+        known_predictions,
+        class_labels,
+    )
+    actual_known = np.r_[
+        np.ones(data.known_test.shape[0], dtype=np.bool_),
+        np.zeros(unknown_projections.shape[0], dtype=np.bool_),
+    ]
+    predicted_known = np.r_[
+        known_scores >= selected_threshold,
+        unknown_scores >= selected_threshold,
+    ]
+    open_metrics = binary_metrics(actual_known, predicted_known)
+    roc = roc_curve_auc(actual_known, np.r_[known_scores, unknown_scores])
+
+    errors = []
+    for index, (actual, predicted, score) in enumerate(
+        zip(data.known_test_labels, known_predictions, known_scores)
+    ):
+        accepted = bool(score >= selected_threshold)
+        if not accepted or actual != predicted:
+            errors.append({
+                "partition": "known_test",
+                "sample_index": index,
+                "true_label": int(actual),
+                "nearest_label": int(predicted),
+                "confidence": float(score),
+                "accepted": accepted,
+                "error_type": "false_reject" if not accepted else "misclassified_known",
+            })
+    for index, (actual, predicted, score) in enumerate(
+        zip(unknown_labels, unknown_predictions, unknown_scores)
+    ):
+        if score >= selected_threshold:
+            source_index = int(np.flatnonzero(unknown_mask)[index])
+            errors.append({
+                "partition": "unknown_evaluation",
+                "sample_index": source_index,
+                "true_label": int(actual),
+                "nearest_label": int(predicted),
+                "confidence": float(score),
+                "accepted": True,
+                "error_type": "false_accept",
+            })
+
+    errors.sort(key=lambda item: (item["error_type"], -item["confidence"]))
+    return {
+        "method": trained_model.model_type,
+        "model_id": trained_model.model_id,
+        "model_type": trained_model.model_type,
+        "parameters": trained_model.parameters,
+        "threshold": float(selected_threshold),
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "calibration": {
+            "objective": "youden_j",
+            **trained_model.calibration,
+            "unknown_calibration_identities": list(data.unknown_calibration_labels),
+            "unknown_evaluation_identities": list(data.unknown_evaluation_labels),
+        },
+        "sample_counts": {
+            "known_test": int(data.known_test.shape[0]),
+            "unknown_calibration": int(np.count_nonzero(
+                np.isin(data.unknown_labels, data.unknown_calibration_labels)
+            )),
+            "unknown_evaluation": int(unknown_projections.shape[0]),
+        },
+        "closed_set": {
+            **multiclass_metrics(closed_matrix),
+            "labels": [int(value) for value in class_labels],
+            "confusion_matrix": closed_matrix.tolist(),
+            "correct": int(np.count_nonzero(known_predictions == data.known_test_labels)),
             "samples": int(data.known_test.shape[0]),
         },
         "open_set": open_metrics,

@@ -1,15 +1,16 @@
-# Phase 4 and Phase 6 Implementation Plan
+# Phase 4–6 Implementation Plan
 
 ## 1. Goal
 
 Implement:
 
 - **Phase 4 - Method A (Euclidean nearest-neighbor recognition)**.
-- **Phase 6 - Evaluation and ROC**.
+- **Phase 5 - Method B (selectable classifier training)**.
+- **Phase 6 - Evaluation and ROC for the selected method**.
 
-The result must support Euclidean nearest-neighbor recognition, rejection of unknown identities, and measurable evaluation through accuracy, confusion matrices, ROC curves, AUC, and error cases.
+The result supports Euclidean recognition and one selected saved classifier at a time. Classifiers include SVM, Logistic Regression, KNN, LDA, Random Forest, and Extra Trees, with unknown rejection and measurable evaluation through accuracy, confusion matrices, ROC curves, AUC, and error cases.
 
-**Scope is limited to the classic Euclidean approach and its metrics. SVM/Phase 5 is out of scope. Complete and verify the backend before beginning any frontend or UI work.**
+Classifier artifacts are stored under the repository-root `AI_models/` directory, which is ignored by Git. Exact configurations are reused only when their normalized parameters, training/calibration data, pipeline version, and scikit-learn version match. The selected model is evaluated in Phase 6 and can then be used by Phase 4 recognition. Model comparison is not part of this workflow.
 
 ## 2. Current Architecture
 
@@ -21,7 +22,7 @@ The result must support Euclidean nearest-neighbor recognition, rejection of unk
 - Haar, YCrCb skin segmentation, and benchmark logic are in `backend/app/core/detector.py`.
 - API responses are described in `backend/app/schemas.py`.
 - The React workspace uses `frontend/src/App.tsx`, `frontend/src/api/phase1Client.ts`, and pages/components under `frontend/src/pages` and `frontend/src/components`.
-- Detection is the only live recognition phase today.
+- Phase 4 provides the Euclidean baseline; Phase 5 classifiers use the same saved PCA projections.
 
 ### Dataset and downstream artifacts
 
@@ -72,6 +73,7 @@ The preprocessing settings are loaded from the PCA artifact metadata rather than
 Add:
 
 - `backend/app/core/euclidean.py`
+- `backend/app/core/model_registry.py`
 - `backend/app/core/evaluation.py`
 - `backend/app/core/recognition_data.py` if loading/saving artifacts becomes shared by multiple routes
 
@@ -119,7 +121,7 @@ known/unknown score for ROC
 actual identity / known-unknown status
 ```
 
-The Phase 6 evaluator consumes Euclidean predictions and reports:
+The Phase 6 evaluator consumes Euclidean or selected-classifier predictions and reports:
 
 - known-versus-known closed-set accuracy
 - known-versus-known confusion matrix
@@ -174,7 +176,7 @@ Add routes under `/api/v1/phase4`:
 - `POST /recognize-image`
 - `GET /evaluation`
 
-The `predict` route accepts a 40-element projection in JSON for deterministic testing. The `recognize-image` route accepts an image upload, uses calibrated Haar detection, applies the saved Phase 2 preprocessing, projects with the Phase 3 PCA model, and runs Euclidean 1-NN with the calibrated threshold. A caller may provide a non-negative threshold override. Images larger than 10 MB are rejected, invalid image data returns a client error, and a missing face is reported explicitly without attempting classification.
+The `predict` route accepts a 40-element projection in JSON for deterministic testing. The `recognize-image` route accepts an image upload, uses calibrated Haar detection, applies the saved Phase 2 preprocessing, and projects with the Phase 3 PCA model. Without a model ID it runs Euclidean 1-NN; with a saved Phase 5 model ID it runs that classifier. Images larger than 10 MB are rejected, invalid image data returns a client error, and a missing face is reported explicitly without attempting classification.
 
 ### 4.5 Add focused backend tests
 
@@ -189,7 +191,24 @@ Use existing pytest patterns:
 - verify no-face, invalid-image, and oversized-upload outcomes
 - verify known test accuracy and unknown rejection are measurable
 
-## 5. Phase 6 Tasks
+## 5. Phase 5 Tasks
+
+### 5.1 Train and persist one selected classifier
+
+- Support SVM, Logistic Regression, KNN, LDA, Random Forest, and Extra Trees using the 40-dimensional PCA projections.
+- Expose validated model-specific parameters through the API and UI.
+- Build a stable model ID from model type, normalized parameters, training/calibration data fingerprint, pipeline version, and scikit-learn version.
+- Reuse an exact saved artifact from `AI_models/`; otherwise train, calibrate, and atomically save it. Support explicit forced retraining.
+- Return the model ID, effective parameters, calibrated threshold, calibration metrics, and whether the artifact was reused.
+
+### 5.2 Calibrate unknown rejection
+
+- Use stratified out-of-fold predictions for known training samples and the reserved unknown calibration identities.
+- Use maximum class probability as the classifier known-face score, with higher scores indicating stronger known matches.
+- Optimize Youden's J and reserve the other unknown identities for final evaluation.
+- Use the same persisted classifier and calibrated threshold for Phase 6 evaluation and Phase 4 image/projection recognition.
+
+## 6. Phase 6 Tasks
 
 ### 5.1 Implement metrics
 
@@ -214,9 +233,10 @@ Phase 6 should report two views:
 
 ### 5.2 Generate ROC data
 
-The unknown score must be derived consistently:
+The known-face score must be derived consistently:
 
-- Euclidean: lower distance means more likely known, so use `-minimum_distance` as the known score.
+- Euclidean: lower distance means more likely known, so use `-minimum_distance`.
+- Classifiers: use the maximum class probability.
 
 Label positives as known and negatives as unknown. Sweep all unique scores and calculate TPR/FPR. Add the AUC value to the response.
 
@@ -237,7 +257,7 @@ Include unknown samples in their own gallery; do not reuse a known label.
 
 Cache:
 
-- Euclidean evaluation payload
+- selected-method evaluation payload
 - selected threshold
 - generated model metadata
 - generation timestamp
@@ -264,25 +284,29 @@ All routes should return JSON data, not image files only.
 - test unknown and known confusion matrix totals match sample counts
 - test sorted ROC coordinates begin/end correctly
 
-## 6. Frontend Implementation
+## 7. Frontend Implementation
 
 **Frontend work starts only after all backend acceptance criteria pass.** At that point:
 
-- Replace the Phase 4 placeholder with the threshold, nearest identity, distance, and accept/reject result.
-- Replace the Phase 6 placeholder with metrics, confusion matrices, ROC/AUC, and error cases.
+- Expose the Phase 4 threshold, nearest identity, score/distance, and accept/reject result.
+- Add Phase 5 model selection, parameters, training/cache status, and saved-model selection.
+- Show the selected model's metrics, confusion matrices, ROC/AUC, and error cases in Phase 6.
+- Preserve the selected model ID between Phase 5 training, Phase 6 evaluation, and Phase 4 recognition.
 - Add frontend types and API client methods for the finalized backend schemas.
-- Do not add SVM comparison UI or present results for an unimplemented method.
+- Do not add side-by-side model comparison; only evaluate the explicitly selected model.
 
-## 7. Suggested File Layout
+## 8. Suggested File Layout
 
 ```text
 backend/app/core/
   recognition_data.py
   euclidean.py
+  model_registry.py
   evaluation.py
 
 backend/app/api/
   phase4.py
+  phase5.py
   phase6.py
 
 backend/tests/
@@ -294,7 +318,7 @@ frontend/src/components/            # Charts and result views, after backend is 
 frontend/src/types/                 # Recognition API types, after backend is complete
 ```
 
-## 8. Delivery Order
+## 9. Delivery Order
 
 ### Backend completion gate
 
@@ -302,18 +326,20 @@ frontend/src/types/                 # Recognition API types, after backend is co
 2. Implement Euclidean batch prediction and 1-NN matching.
 3. Define a leakage-safe threshold calibration protocol and select/freeze the default threshold.
 4. Add Phase 4 API routes and response models.
-5. Implement and unit-test the metrics, confusion matrices, and ROC/AUC calculations.
-6. Add Phase 6 API routes and end-to-end API tests.
-7. Run the complete backend test suite and smoke-test all new endpoints.
-8. Document the split, calibration method, selected threshold, and measured backend results.
+5. Add Phase 5 model training, calibration, persistence, and exact-configuration reuse.
+6. Implement and unit-test the metrics, confusion matrices, and ROC/AUC calculations.
+7. Add Phase 6 routes and end-to-end tests for Euclidean and selected classifiers.
+8. Run the complete backend test suite and smoke-test all new endpoints.
+9. Document model persistence, data splits, calibration, and measured results.
 
 ### Frontend phase (only after backend completion gate passes)
 
-9. Add frontend types and API client methods for the stable backend contracts.
-10. Replace the Phase 4 and Phase 6 placeholders.
-11. Run frontend typecheck/build and verify the UI against the running backend.
+10. Add frontend types and API client methods for the stable backend contracts.
+11. Implement the Phase 5 training studio and Phase 6 evaluation plots.
+12. Connect Phase 4 recognition to the selected saved model.
+13. Run frontend typecheck/build and verify the UI against the running backend.
 
-## 9. Acceptance Criteria
+## 10. Acceptance Criteria
 
 - Euclidean prediction uses PCA projections, not raw 6144-pixel vectors.
 - Uploaded faces use the saved Phase 2 preprocessing and Phase 3 PCA transform before Euclidean 1-NN.
@@ -326,8 +352,10 @@ frontend/src/types/                 # Recognition API types, after backend is co
 - Threshold calibration samples are separate from final evaluation samples.
 - All backend endpoints and metrics are covered by passing tests before frontend work begins.
 - Frontend and API results agree on threshold, labels, and scores after the UI phase is started.
+- Model artifacts are stored in `AI_models/`, reused only for exact matching configurations/data, and not committed.
+- Phase 5, Phase 6, and Phase 4 use the same explicitly selected model ID; no multi-model comparison is performed.
 
-## 10. Environment Notes
+## 11. Environment Notes
 
 Before implementation verification:
 

@@ -34,9 +34,27 @@ Box = tuple[int, int, int, int]
 # remains unchanged; this only avoids OpenCV creating a large worker pool per
 # request on machines where the default thread count is very high.
 cv2.setNumThreads(1)
-_HAAR = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
-if _HAAR.empty():
-    raise RuntimeError("OpenCV frontal-face Haar cascade could not be loaded")
+
+
+def _load_haar_cascade() -> cv2.CascadeClassifier:
+    cascade_path = Path(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml"
+    storage = cv2.FileStorage(
+        cascade_path.read_text(encoding="utf-8"),
+        cv2.FILE_STORAGE_READ | cv2.FILE_STORAGE_MEMORY,
+    )
+    if not storage.isOpened():
+        raise RuntimeError("OpenCV frontal-face Haar cascade could not be loaded")
+    try:
+        cascade = cv2.CascadeClassifier()
+        cascade.read(storage.getFirstTopLevelNode())
+    finally:
+        storage.release()
+    if cascade.empty():
+        raise RuntimeError("OpenCV frontal-face Haar cascade could not be loaded")
+    return cascade
+
+
+_HAAR = _load_haar_cascade()
 
 
 def is_grayscale(img: np.ndarray, tol: int = 2) -> bool:

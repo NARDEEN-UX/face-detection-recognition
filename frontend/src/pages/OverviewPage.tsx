@@ -7,7 +7,8 @@ const phases = [
   { n: "02", title: "Preprocessing", detail: "Normalize & split", status: "LIVE", color: "border-violet-300 bg-violet-50 dark:border-violet-400/20 dark:bg-violet-400/5", icon: Layers3 },
   { n: "03", title: "PCA / Eigenfaces", detail: "Learn the face space", status: "LIVE", color: "border-amber-300 bg-amber-50 dark:border-amber-400/20 dark:bg-amber-400/5", icon: Sparkles },
   { n: "04", title: "Euclidean 1-NN", detail: "Recognize + reject unknowns", status: "LIVE", color: "border-lime-300 bg-lime-50 dark:border-lime-400/20 dark:bg-lime-400/5", icon: CheckCircle2 },
-  { n: "06", title: "Evaluation", detail: "ROC & prove it", status: "PLANNED", color: "border-rose-300 bg-rose-50 dark:border-rose-400/20 dark:bg-rose-400/5", icon: Database },
+  { n: "05", title: "Classifier models", detail: "Train, save & select", status: "LIVE", color: "border-violet-300 bg-violet-50 dark:border-violet-400/20 dark:bg-violet-400/5", icon: Sparkles },
+  { n: "06", title: "Evaluation", detail: "ROC & prove it", status: "LIVE", color: "border-rose-300 bg-rose-50 dark:border-rose-400/20 dark:bg-rose-400/5", icon: Database },
 ];
 
 export function OverviewPage({ summary, onNavigate }: { summary: DatasetSummary | null; onNavigate: (view: AppView) => void }) {
@@ -21,7 +22,7 @@ export function OverviewPage({ summary, onNavigate }: { summary: DatasetSummary 
         </div>
         <h2 className="max-w-2xl text-3xl font-black tracking-tight md:text-5xl">Turn pixels into identity, one measurable phase at a time.</h2>
         <p className="mt-4 max-w-xl text-sm leading-relaxed text-slate-600 dark:text-slate-400 md:text-base">
-          A focused computer-vision workbench for the Georgia Tech face dataset. Detection, preprocessing, PCA, and Euclidean recognition are available; Phase 6 evaluation UI is next.
+          A focused computer-vision workbench for the Georgia Tech face dataset. Train and cache a classifier, evaluate its held-out results, then use that same model for recognition.
         </p>
         <div className="mt-7 flex flex-wrap gap-3">
           <button onClick={() => onNavigate("phase1")} className="flex items-center gap-2 rounded-xl bg-cyan-400 px-4 py-3 text-xs font-bold text-slate-950 transition hover:bg-cyan-300"><Play size={15} fill="currentColor" /> Open detection studio</button>
@@ -35,7 +36,7 @@ export function OverviewPage({ summary, onNavigate }: { summary: DatasetSummary 
         <div><p className="text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-600 dark:text-cyan-300">From input to evidence</p><h2 className="mt-1 text-xl font-black tracking-tight text-slate-950 dark:text-white">The recognition pipeline</h2></div>
         <span className="hidden text-xs text-slate-400 md:block">Each phase produces the next phase’s artifact →</span>
       </div>
-      <div className="grid gap-3 md:grid-cols-5">
+      <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-6">
         {phases.map(({ n, title, detail, status, color, icon: Icon }, index) => <div key={n} className={`relative rounded-2xl border p-4 ${color}`}>
           <div className="mb-5 flex items-center justify-between">
             <span className="font-mono text-[11px] font-bold text-slate-400">PHASE {n}</span>

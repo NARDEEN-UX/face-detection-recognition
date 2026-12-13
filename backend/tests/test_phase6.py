@@ -146,4 +146,5 @@ def test_phase6_routes_are_registered_on_main_application():
         "/api/v1/phase6/confusion",
         "/api/v1/phase6/errors",
         "/api/v1/phase6/evaluate",
+        "/api/v1/phase5/train",
     }.issubset(route_paths)
