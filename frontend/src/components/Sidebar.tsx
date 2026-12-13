@@ -27,7 +27,7 @@ const items: NavItem[] = [
   { id: "phase1", label: "Face Detection", sublabel: "Live studio", icon: ScanFace, status: "live" },
   { id: "phase2", label: "Preprocessing & Split", sublabel: "Normalize · partition", icon: SlidersHorizontal, status: "live" },
   { id: "phase3", label: "PCA / Eigenfaces", sublabel: "Find the face space", icon: Brain, status: "live" },
-  { id: "phase4", label: "Recognition + Detection", sublabel: "Choose detector · choose model", icon: GitCompareArrows, status: "live" },
+  { id: "phase4", label: "Recognition + Detection", sublabel: "Auto Hybrid · choose model", icon: GitCompareArrows, status: "live" },
   { id: "phase5", label: "Live Training", sublabel: "Train · save · reuse parameters", icon: ModelSliders, status: "live" },
   { id: "phase6", label: "Model Evaluation", sublabel: "Select saved model · ROC", icon: ChartNoAxesCombined, status: "live" },
 ];
@@ -77,7 +77,7 @@ export function Sidebar({ view, onNavigate }: { view: AppView; onNavigate: (view
           <BarChart3 size={16} />
           <span className="text-xs font-bold">Pipeline signal</span>
         </div>
-        <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">Choose a detector and recognition model, train and save models, then evaluate saved configurations.</p>
+        <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">Auto Hybrid detection feeds the selected recognition model; train and save models, then evaluate saved configurations.</p>
       </div>
     </aside>
   );

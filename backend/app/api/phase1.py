@@ -10,14 +10,14 @@ from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 
 from app.core.dataset import dataset_summary, get_sample, get_subject_samples
 from app.core.detector import (
-    detect_with_method,
+    detect_auto,
     encode_image_data_uri,
     evaluate_benchmark,
     iou,
     is_grayscale,
 )
 from app.core.image_io import decode_uploaded_image, read_image
-from app.schemas import DetectionMethod, DetectionResponse, SampleResponse, SubjectResponse
+from app.schemas import DetectionResponse, SampleResponse, SubjectResponse
 
 
 router = APIRouter(prefix="/api/v1/phase1", tags=["phase1"])
@@ -37,8 +37,8 @@ def _decode_upload(contents: bytes) -> np.ndarray:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-def _detect(image: np.ndarray, method: DetectionMethod = DetectionMethod.auto):
-    return detect_with_method(image, method), method.value, None
+def _detect(image: np.ndarray):
+    return detect_auto(image), "auto", None
 
 
 def _resize_width(image: np.ndarray, width: int) -> np.ndarray:
@@ -58,7 +58,6 @@ def get_dataset_sample(
     subject: int,
     img_no: int,
     overlay: bool = Query(False),
-    method: DetectionMethod = Query(DetectionMethod.auto),
 ):
     try:
         sample = get_sample(subject, img_no)
@@ -77,7 +76,7 @@ def get_dataset_sample(
     sample["annotated_image_base64"] = None
     sample["detection"] = None
     if overlay:
-        box, used_method, _ = _detect(image_rgb, method)
+        box, used_method, _ = _detect(image_rgb)
         annotated = image_rgb.copy()
         if box is not None:
             cv2.rectangle(annotated, (box[0], box[1]), (box[2], box[3]), (0, 0, 255), 3)
@@ -88,7 +87,6 @@ def get_dataset_sample(
 
 @router.get("/dataset/subject/{subject}", response_model=SubjectResponse)
 def get_dataset_subject(subject: int, overlay: bool = Query(False),
-                        method: DetectionMethod = Query(DetectionMethod.auto),
                         thumbnail_width: int = Query(240, ge=120, le=640)):
     try:
         samples = get_subject_samples(subject)
@@ -111,7 +109,7 @@ def get_dataset_subject(subject: int, overlay: bool = Query(False),
             "annotated_image_base64": None, "detection": None,
         }
         if overlay:
-            box, used_method, _ = _detect(image_rgb, method)
+            box, used_method, _ = _detect(image_rgb)
             annotated = image_rgb.copy()
             gt = sample["gt_box"]
             cv2.rectangle(annotated, (gt["x1"], gt["y1"]), (gt["x2"], gt["y2"]), (0, 255, 0), 3)
@@ -130,7 +128,6 @@ def get_dataset_subject(subject: int, overlay: bool = Query(False),
 @router.post("/detect", response_model=DetectionResponse)
 async def detect_uploaded_image(
     file: UploadFile = File(...),
-    method: DetectionMethod = Query(DetectionMethod.auto),
     simulate_grayscale: bool = Query(False),
 ):
     contents = await file.read()
@@ -139,7 +136,7 @@ async def detect_uploaded_image(
         image = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
     gray = is_grayscale(image)
     started = time.perf_counter()
-    box, method_used, _ = _detect(image, method)
+    box, method_used, _ = _detect(image)
     inference_ms = (time.perf_counter() - started) * 1000
 
     original_rgb = image if image.ndim == 3 else cv2.cvtColor(image, cv2.COLOR_GRAY2RGB)

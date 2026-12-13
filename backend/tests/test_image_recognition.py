@@ -3,7 +3,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api import phase4
-from app.config import FULL_IMAGE_DIR
+from app.config import FULL_IMAGE_DIR, SPLIT
+from app.core.preprocess import get_detection_dataframe, make_split
 from app.core import model_registry
 from app.core.image_io import read_image
 from app.core.model_registry import train_or_load_model
@@ -18,7 +19,10 @@ def client():
 
 
 def test_image_recognition_projects_training_face_with_saved_preprocessing(client):
-    image_path = FULL_IMAGE_DIR / "s03" / "03.jpg"
+    frame = get_detection_dataframe()
+    roles = make_split(frame.subject.to_numpy(), **SPLIT)
+    training_sample = frame.loc[roles == "train"].iloc[0]
+    image_path = FULL_IMAGE_DIR / f"s{int(training_sample.subject):02d}" / f"{int(training_sample.img_no):02d}.jpg"
     response = client.post(
         "/api/v1/phase4/recognize-image",
         files={"file": (image_path.name, image_path.read_bytes(), "image/jpeg")},
@@ -30,7 +34,7 @@ def test_image_recognition_projects_training_face_with_saved_preprocessing(clien
     assert body["box"]["width"] > 0
     assert body["cropped_face_base64"].startswith("data:image/png;base64,")
     assert body["recognition"]["status"] == "accepted"
-    assert body["recognition"]["predicted_label"] == 3
+    assert body["recognition"]["predicted_label"] == int(training_sample.subject)
     assert body["recognition"]["minimum_distance"] == pytest.approx(0.0, abs=1e-8)
     expected_threshold = client.get("/api/v1/phase4/threshold-options").json()["default_threshold"]
     assert body["recognition"]["threshold"] == pytest.approx(expected_threshold)
@@ -74,10 +78,9 @@ def test_image_recognition_supports_grayscale_upload(client):
     assert response.json()["recognition"]["status"] in {"accepted", "rejected"}
 
 
-@pytest.mark.parametrize("method", ["auto", "haar_calibrated", "haar_raw", "skin"])
-def test_image_recognition_uses_selected_detector_and_skips_model_when_no_face(client, monkeypatch, method):
+def test_image_recognition_uses_auto_hybrid_and_skips_model_when_no_face(client, monkeypatch):
     image_path = FULL_IMAGE_DIR / "s03" / "03.jpg"
-    monkeypatch.setattr(phase4, "detect_with_method", lambda image, selected_method: None)
+    monkeypatch.setattr(phase4, "detect_auto", lambda image: None)
     monkeypatch.setattr(
         phase4,
         "load_pca_image_model",
@@ -85,14 +88,14 @@ def test_image_recognition_uses_selected_detector_and_skips_model_when_no_face(c
     )
 
     response = client.post(
-        f"/api/v1/phase4/recognize-image?method={method}",
+        "/api/v1/phase4/recognize-image",
         files={"file": (image_path.name, image_path.read_bytes(), "image/jpeg")},
     )
 
     assert response.status_code == 200
     body = response.json()
     assert body["found"] is False
-    assert body["method_used"] == method
+    assert body["method_used"] == "auto"
     assert body["recognition"] == {
         "status": "no_face",
         "predicted_label": None,

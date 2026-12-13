@@ -46,7 +46,7 @@ export interface ReconstructionResponse {
 export interface KAnalysis {
   k_list: number[];
   cumulative_variance: Array<{ k: number; variance_pct: number }>;
-  mse_curves: Array<{ k: number; train: number; known_test: number; unknown: number }>;
+  mse_curves: Array<{ k: number; train: number; known_test: number; unknown: number | null }>;
   loo_accuracy_curves: Array<{ k: number; skip_0: number | null; skip_1: number | null; skip_3: number | null }>;
   scatter_pc1_pc2: {
     unknown: number[][];

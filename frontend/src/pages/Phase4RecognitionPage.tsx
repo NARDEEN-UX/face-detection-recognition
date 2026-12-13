@@ -4,17 +4,10 @@ import { getPhase4Summary, getThresholdOptions, recognizeImage } from "../api/ph
 import { getSavedModels } from "../api/phase5Client";
 import { DropzoneUploader } from "../components/DropzoneUploader";
 import { WebcamCapture } from "../components/WebcamCapture";
-import type { DetectionMethod, ImageRecognitionResponse, Phase4Summary, ThresholdOptions } from "../types/phase4";
+import type { ImageRecognitionResponse, Phase4Summary, ThresholdOptions } from "../types/phase4";
 import type { TrainedModel } from "../types/phase5";
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
-const DETECTION_METHODS: Array<{ value: DetectionMethod; label: string }> = [
-  { value: "auto", label: "Auto Hybrid" },
-  { value: "haar_calibrated", label: "Haar · calibrated" },
-  { value: "haar_raw", label: "Haar · raw" },
-  { value: "skin", label: "Skin segmentation" },
-];
-
 function percentage(value: number | undefined): string {
   return value === undefined ? "—" : `${(value * 100).toFixed(1)}%`;
 }
@@ -29,7 +22,6 @@ export function Phase4RecognitionPage({
   const [summary, setSummary] = useState<Phase4Summary | null>(null);
   const [thresholdOptions, setThresholdOptions] = useState<ThresholdOptions | null>(null);
   const [threshold, setThreshold] = useState<number | null>(null);
-  const [detectionMethod, setDetectionMethod] = useState<DetectionMethod>("auto");
   const [savedModels, setSavedModels] = useState<TrainedModel[]>([]);
   const [modelsLoading, setModelsLoading] = useState(true);
   const [modelsError, setModelsError] = useState<string | null>(null);
@@ -105,7 +97,7 @@ export function Phase4RecognitionPage({
     setBusy(true);
     setError(null);
     try {
-      setResult(await recognizeImage(file, threshold, selectedModel?.model_id, detectionMethod));
+      setResult(await recognizeImage(file, threshold, selectedModel?.model_id));
     } catch (cause) {
       setResult(null);
       setError(cause instanceof Error ? cause.message : "Image recognition failed.");
@@ -140,9 +132,9 @@ export function Phase4RecognitionPage({
         <div className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-lime-600 dark:text-lime-300">
           <span className="h-1.5 w-1.5 rounded-full bg-lime-400" /> Tab 1 · Recognition + detection
         </div>
-        <h2 className="text-3xl font-black tracking-tight text-slate-950 dark:text-white">Choose how to detect and recognize</h2>
+        <h2 className="text-3xl font-black tracking-tight text-slate-950 dark:text-white">Recognize a face.</h2>
         <p className="mt-2 max-w-2xl text-sm text-slate-500 dark:text-slate-400">
-          Select a detection algorithm and a saved recognition model. With no saved model selected, recognition uses the PCA + Euclidean 1-NN baseline.
+          Auto Hybrid detection is applied automatically. Choose a saved recognition model, or use the PCA + Euclidean 1-NN baseline.
         </p>
       </header>
 
@@ -169,18 +161,8 @@ export function Phase4RecognitionPage({
       <div className="grid gap-5 xl:grid-cols-[minmax(320px,420px)_minmax(0,1fr)]">
         <section className="space-y-4">
           <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-            <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-500">Detection and recognition</h3>
-            <label htmlFor="recognition-detector" className="mb-1.5 block text-[11px] font-semibold text-slate-500 dark:text-slate-400">Detection algorithm</label>
-            <select
-              id="recognition-detector"
-              value={detectionMethod}
-              onChange={(event) => { setDetectionMethod(event.target.value as DetectionMethod); setResult(null); }}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-            >
-              {DETECTION_METHODS.map((method) => <option key={method.value} value={method.value}>{method.label}</option>)}
-            </select>
-
-            <label htmlFor="recognition-model" className="mb-1.5 mt-4 block text-[11px] font-semibold text-slate-500 dark:text-slate-400">Recognition model</label>
+            <div className="mb-4 flex items-center justify-between"><h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Detection pipeline</h3><span className="rounded-full bg-lime-100 px-2 py-1 text-[9px] font-bold text-lime-700 dark:bg-lime-400/10 dark:text-lime-300">Auto Hybrid</span></div>
+            <label htmlFor="recognition-model" className="mb-1.5 block text-[11px] font-semibold text-slate-500 dark:text-slate-400">Recognition model</label>
             <select
               id="recognition-model"
               value={selectedModel?.model_id ?? ""}
@@ -282,7 +264,7 @@ export function Phase4RecognitionPage({
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">Recognition result</h3>
               <p className="mt-1 text-[11px] text-slate-400">
-                {DETECTION_METHODS.find((method) => method.value === result?.method_used)?.label ?? "Detection"} · saved PCA space · {selectedModel?.model_label ?? "Euclidean 1-NN"}
+                Auto Hybrid detection · saved PCA space · {selectedModel?.model_label ?? "Euclidean 1-NN"}
               </p>
             </div>
             <span className={`rounded-full border px-3 py-1.5 text-[10px] font-bold ${statusClass}`}>{statusLabel}</span>

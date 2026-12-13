@@ -1,16 +1,8 @@
 """Pydantic models shared by the API phases."""
 
-from enum import Enum
 from typing import Any, Literal
 
 from pydantic import BaseModel
-
-
-class DetectionMethod(str, Enum):
-    auto = "auto"
-    haar_calibrated = "haar_calibrated"
-    haar_raw = "haar_raw"
-    skin = "skin"
 
 
 class BoxResponse(BaseModel):
@@ -94,7 +86,7 @@ class Phase2Prep(BaseModel):
     margin: float = 0.0
     width: int = 64
     height: int = 96
-    he: str = "clahe"
+    he: str = "none"
     clip: float = 2.0
     tile: int = 4
     blur: float = 0.0
@@ -104,8 +96,8 @@ class Phase2Prep(BaseModel):
 
 
 class Phase2Split(BaseModel):
-    n_unknown: int = 10
-    n_train: int = 10
+    n_unknown: int = 6
+    n_train: int = 12
     seed: int = 0
     mode: str = "random"
 
@@ -119,15 +111,22 @@ class Phase2SplitPreviewRequest(Phase2Split):
     pass
 
 
+class Phase2PipelineApplyRequest(BaseModel):
+    prep: Phase2Prep
+    split: Phase2Split
+    artifact_id: str | None = None
+
+
 class Phase3ReconstructRequest(BaseModel):
     dataset_split: str = "train"
     index: int = 0
-    k: int = 40
+    k: int = 207
     skip: int = 0
 
 
 class PCAComponentsRequest(BaseModel):
     k: int
+    artifact_id: str | None = None
 
 
 class Phase2SummaryResponse(BaseModel):

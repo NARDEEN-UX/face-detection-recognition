@@ -22,6 +22,7 @@ export interface Phase2Split {
 }
 
 export interface Phase2Summary {
+  artifact_id?: string | null;
   prep: Phase2Prep;
   split: Phase2Split;
   counts: { train: number; known_test: number; unknown_test: number };
@@ -54,20 +55,6 @@ export interface Phase2Preview {
   source: { subject?: number; img_no?: number; found: boolean; used_gt: boolean };
 }
 
-export interface Phase2ComparisonRow {
-  option: string;
-  he: Equalization;
-  norm: "scale01" | "zscore";
-  mask: boolean;
-  "1-NN accuracy %": number;
-  "separability ratio": number;
-}
-
-export interface Phase2Comparison {
-  table: Phase2ComparisonRow[];
-  samples: Array<{ he: Equalization; images: string[] }>;
-}
-
 export interface Phase2SplitPreview {
   split: Phase2Split;
   counts: { train: number; known_test: number; unknown_test: number };
@@ -76,6 +63,8 @@ export interface Phase2SplitPreview {
 }
 
 export interface Phase2SplitApplyResult {
+  artifact_id: string;
+  prep: Phase2Prep;
   split: Phase2Split;
   counts: { train: number; known_test: number; unknown_test: number };
   k: number;

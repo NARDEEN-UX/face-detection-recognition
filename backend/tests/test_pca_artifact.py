@@ -11,7 +11,7 @@ def test_rebuild_phase3_artifact_projects_all_splits_consistently(tmp_path):
     rng = np.random.default_rng(7)
     train = rng.normal(size=(8, 6)).astype(np.float32)
     known_test = rng.normal(size=(4, 6)).astype(np.float32)
-    unknown = rng.normal(size=(3, 6)).astype(np.float32)
+    unknown = np.empty((0, 6), dtype=np.float32)
     source_path = tmp_path / "phase2.npz"
     output_path = tmp_path / "phase3.npz"
     np.savez_compressed(
@@ -21,7 +21,7 @@ def test_rebuild_phase3_artifact_projects_all_splits_consistently(tmp_path):
         X_test=known_test,
         y_test=np.array([1, 2, 3, 4]),
         X_unk=unknown,
-        y_unk=np.array([5, 5, 6]),
+        y_unk=np.array([], dtype=np.int64),
         height=2,
         width=3,
         prep=json.dumps({"norm": "zscore"}),
@@ -34,7 +34,7 @@ def test_rebuild_phase3_artifact_projects_all_splits_consistently(tmp_path):
         components = artifact["components"]
         assert artifact["P_train"].shape == (8, 3)
         assert artifact["P_test"].shape == (4, 3)
-        assert artifact["P_unk"].shape == (3, 3)
+        assert artifact["P_unk"].shape == (0, 3)
         np.testing.assert_allclose(artifact["P_train"], (train - mean) @ components.T)
         np.testing.assert_allclose(artifact["P_test"], (known_test - mean) @ components.T)
         np.testing.assert_allclose(artifact["P_unk"], (unknown - mean) @ components.T)

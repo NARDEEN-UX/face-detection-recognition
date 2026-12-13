@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -102,7 +103,15 @@ def verify_against_svd(pca: PCAFromScratch, X_train: np.ndarray) -> dict[str, fl
     }
 
 
-def _energy_mse(pca: PCAFromScratch, X: np.ndarray, Z: np.ndarray, k_list: list[int], pixel_dim: int) -> list[float]:
+def _energy_mse(
+    pca: PCAFromScratch,
+    X: np.ndarray,
+    Z: np.ndarray,
+    k_list: list[int],
+    pixel_dim: int,
+) -> list[float | None]:
+    if not len(X):
+        return [None] * len(k_list)
     centered = np.asarray(X, dtype=np.float64) - pca.mean_
     total_energy = (centered * centered).sum(axis=1)
     return [float(np.maximum(total_energy - (Z[:, :k] ** 2).sum(axis=1), 0).mean() / pixel_dim) for k in k_list]
@@ -153,30 +162,42 @@ class PCAState:
     data: Phase2Dataset
 
 
-@lru_cache(maxsize=1)
-def get_pca_state() -> PCAState:
-    data = load_phase2_dataset()
+@lru_cache(maxsize=8)
+def get_pca_state(artifact_id: str | None = None) -> PCAState:
+    if artifact_id is None:
+        data = load_phase2_dataset()
+    else:
+        from app.core.pipeline_artifacts import resolve_pipeline_artifacts
+
+        phase2_path, _ = resolve_pipeline_artifacts(artifact_id)
+        data = load_phase2_dataset(phase2_path)
     return PCAState(PCAFromScratch().fit(data.X_train), data)
 
 
-@lru_cache(maxsize=1)
-def get_k_analysis() -> dict[str, Any]:
-    state = get_pca_state()
+@lru_cache(maxsize=8)
+def get_k_analysis(artifact_id: str | None = None) -> dict[str, Any]:
+    state = get_pca_state(artifact_id)
     return compute_k_analysis(state.pca, state.data.X_train, state.data.y_train,
                               state.data.X_test, state.data.y_test, state.data.X_unk)
 
 
-def load_saved_phase3_metadata() -> dict[str, Any]:
-    if not PHASE3_NPZ_PATH.exists():
+def load_saved_phase3_metadata(path: Path = PHASE3_NPZ_PATH) -> dict[str, Any]:
+    if not path.exists():
         return {"k": K_FINAL, "skip": SKIP_FINAL}
-    with np.load(PHASE3_NPZ_PATH, allow_pickle=False) as data:
+    with np.load(path, allow_pickle=False) as data:
         return {"k": int(data["K"]), "skip": int(data["skip"])}
 
 
-def phase3_summary() -> dict[str, Any]:
-    state = get_pca_state()
-    analysis = get_k_analysis()
-    saved = load_saved_phase3_metadata()
+def phase3_summary(artifact_id: str | None = None) -> dict[str, Any]:
+    state = get_pca_state(artifact_id)
+    analysis = get_k_analysis(artifact_id)
+    if artifact_id is None:
+        phase3_path = PHASE3_NPZ_PATH
+    else:
+        from app.core.pipeline_artifacts import resolve_pipeline_artifacts
+
+        _, phase3_path = resolve_pipeline_artifacts(artifact_id)
+    saved = load_saved_phase3_metadata(phase3_path)
     k_final = min(saved["k"], len(state.pca.components_))
     return {
         "n_train": int(state.data.X_train.shape[0]),

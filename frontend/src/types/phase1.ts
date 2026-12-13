@@ -1,5 +1,3 @@
-export type DetectionMethod = "auto";
-
 export interface Box {
   x1: number;
   y1: number;

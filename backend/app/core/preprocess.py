@@ -1,4 +1,4 @@
-"""Phase 2 face preprocessing, dataset splitting, and comparisons.
+"""Phase 2 face preprocessing and train/test/unknown splitting.
 
 The numerical operations in this module intentionally mirror notebook Cells
 10--13.  The saved NPZ artifact is used for the normal API path; custom
@@ -354,7 +354,7 @@ def _gray_faces(margin: float, width: int, height: int) -> tuple[np.ndarray, ...
     return tuple(faces)
 
 
-def make_split(subjects: np.ndarray, n_unknown: int = 10, n_train: int = 10,
+def make_split(subjects: np.ndarray, n_unknown: int = 6, n_train: int = 12,
                seed: int = 0, mode: str = "random") -> np.ndarray:
     subjects = np.asarray(subjects)
     unique = np.unique(subjects)
@@ -378,8 +378,8 @@ def make_split(subjects: np.ndarray, n_unknown: int = 10, n_train: int = 10,
     return role
 
 
-def _load_npz() -> Phase2Dataset:
-    with np.load(PHASE2_NPZ_PATH, allow_pickle=False) as data:
+def _load_npz(path: Path = PHASE2_NPZ_PATH) -> Phase2Dataset:
+    with np.load(path, allow_pickle=False) as data:
         prep = json.loads(str(data["prep"].item()))
         split = json.loads(str(data["split"].item()))
         return Phase2Dataset(
@@ -391,11 +391,13 @@ def _load_npz() -> Phase2Dataset:
         )
 
 
-@lru_cache(maxsize=1)
-def load_phase2_dataset() -> Phase2Dataset:
-    if not PHASE2_NPZ_PATH.exists():
+@lru_cache(maxsize=8)
+def load_phase2_dataset(path: Path = PHASE2_NPZ_PATH) -> Phase2Dataset:
+    if not path.exists():
+        if path != PHASE2_NPZ_PATH:
+            raise FileNotFoundError(f"Phase 2 artifact does not exist: {path}")
         return build_phase2_dataset(PREP, SPLIT)
-    return _load_npz()
+    return _load_npz(path)
 
 
 def build_phase2_dataset(prep: dict[str, Any] | None = None, split: dict[str, Any] | None = None) -> Phase2Dataset:
@@ -464,7 +466,9 @@ def dataset_summary(data: Phase2Dataset | None = None) -> dict[str, Any]:
     sets = {"train": (data.X_train, data.y_train), "known_test": (data.X_test, data.y_test), "unknown": (data.X_unk, data.y_unk)}
     summary = {
         name: {"images": int(len(x)), "identities": int(len(np.unique(y))),
-               "vector_length": int(x.shape[1]), "mean": float(x.mean()), "std": float(x.std())}
+               "vector_length": int(x.shape[1]),
+               "mean": float(x.mean()) if len(x) else 0.0,
+               "std": float(x.std()) if len(x) else 0.0}
         for name, (x, y) in sets.items()
     }
     counts = {"train": summary["train"]["images"],
@@ -472,65 +476,6 @@ def dataset_summary(data: Phase2Dataset | None = None) -> dict[str, Any]:
               "unknown_test": summary["unknown"]["images"]}
     summary["unknown_test"] = summary["unknown"]
     return {"counts": counts, "summary": summary}
-
-
-def _distances(X: np.ndarray) -> np.ndarray:
-    squared = (X * X).sum(axis=1)
-    distances = squared[:, None] + squared[None, :] - 2 * X @ X.T
-    return np.sqrt(np.maximum(distances, 0.0))
-
-
-def _separability(X: np.ndarray, subjects: np.ndarray) -> tuple[float, float]:
-    distances = _distances(X)
-    same = subjects[:, None] == subjects[None, :]
-    diagonal = np.eye(len(X), dtype=bool)
-    between = distances[~same].mean()
-    within = distances[same & ~diagonal].mean()
-    distances[diagonal] = np.inf
-    accuracy = float((subjects[distances.argmin(axis=1)] == subjects).mean() * 100)
-    return float(between / within) if within else 0.0, accuracy
-
-
-@lru_cache(maxsize=1)
-def _comparison_cache() -> list[dict[str, Any]]:
-    return []
-
-
-def compare_preprocessing_options(force: bool = False) -> dict[str, Any]:
-    cached = _comparison_cache()
-    if cached and not force:
-        return cached[0]
-    base = load_phase2_dataset().prep
-    frames = get_detection_dataframe()
-    faces = _gray_faces(float(base["margin"]), int(base["width"]), int(base["height"]))
-    labels = frames.subject.to_numpy(dtype=np.int64)
-    rows: list[dict[str, Any]] = []
-    for he in ("none", "global", "clahe"):
-        for norm in ("scale01", "zscore"):
-            for mask in (False, True):
-                kwargs = {**base, "he": he, "norm": norm, "mask": mask}
-                x = np.stack([preprocess_gray(face, **{key: kwargs[key] for key in (
-                    "he", "clip", "tile", "blur", "mask", "mask_scale", "norm")})
-                              .ravel() for face in faces]).astype(np.float32)
-                ratio, accuracy = _separability(x, labels)
-                rows.append({"option": f"{he} | {norm} | {'mask' if mask else 'no mask'}",
-                             "he": he, "norm": norm, "mask": mask,
-                             "1-NN accuracy %": accuracy, "separability ratio": ratio})
-    rows.sort(key=lambda row: row["1-NN accuracy %"], reverse=True)
-    samples = []
-    sample_indices = np.where(labels == 1)[0][::2][:8]
-    for he in ("none", "global", "clahe"):
-        images = []
-        for index in sample_indices:
-            final = preprocess_gray(faces[index], **{key: {**base, "he": he, "norm": "zscore", "mask": False}[key] for key in (
-                "he", "clip", "tile", "blur", "mask", "mask_scale", "norm")})
-            display = _float_to_uint8(final)
-            images.append(encode_image_data_uri(display, ".png"))
-        samples.append({"he": he, "images": images})
-    result = {"table": rows, "samples": samples}
-    cached.clear()
-    cached.append(result)
-    return result
 
 
 def _float_to_uint8(image: np.ndarray) -> np.ndarray:

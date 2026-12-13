@@ -3,6 +3,8 @@ import { createContext, useContext } from "react";
 interface StudioInputContextValue {
   file: File | null;
   setFile: (file: File | null) => void;
+  artifactId: string | null;
+  setArtifactId: (artifactId: string | null) => void;
 }
 
 export const StudioInputContext = createContext<StudioInputContextValue | null>(null);

@@ -15,7 +15,7 @@ PCA_ARTIFACT_PATH = DATASET_ROOT / "phase3_pca.npz"
 AUTO_DETECTION_CACHE_PATH = DATASET_ROOT / "auto_hybrid_detection_cache.npz"
 BENCHMARK_CACHE_PATH = BACKEND_DIR / "benchmark_cache.json"
 AI_MODELS_DIR = REPO_ROOT / "AI_models"
-PCA_COMPONENT_COUNT = 40
+PCA_COMPONENT_COUNT = 207
 PHASE2_NPZ_PATH = PHASE2_DATASET_PATH
 PHASE3_NPZ_PATH = PCA_ARTIFACT_PATH
 
@@ -35,23 +35,22 @@ MIN_IOU = 0.3
 FALLBACK_TO_GT = True
 DEFAULT_DETECTOR = "auto"
 
-# These are the notebook's final Phase 2 controls.  The saved artifact keeps
-# the exact configuration used when it was generated; custom API requests can
-# rebuild an in-memory dataset with any of these fields overridden.
+# These fixed preprocessing controls and split values define the canonical
+# Phase 2 dataset; customized values are saved separately as temporary artifacts.
 PREP = {
     "margin": 0.0,
     "width": 64,
     "height": 96,
-    "he": "global",
+    "he": "none",
     "clip": 2.0,
     "tile": 4,
     "blur": 0.0,
     "mask": True,
     "mask_scale": 1.0,
-    "norm": "zscore",
+    "norm": "scale01",
 }
 
-SPLIT = {"n_unknown": 10, "n_train": 10, "seed": 0, "mode": "random"}
+SPLIT = {"n_unknown": 6, "n_train": 12, "seed": 0, "mode": "random"}
 K_FINAL = PCA_COMPONENT_COUNT
 SKIP_FINAL = 0
 

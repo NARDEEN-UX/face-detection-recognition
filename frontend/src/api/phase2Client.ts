@@ -1,5 +1,5 @@
 import { API_BASE_URL } from "./phase1Client";
-import type { Phase2Comparison, Phase2Prep, Phase2Preview, Phase2Split, Phase2SplitApplyResult, Phase2SplitPreview, Phase2Summary } from "../types/phase2";
+import type { Phase2Prep, Phase2Preview, Phase2Split, Phase2SplitApplyResult, Phase2SplitPreview, Phase2Summary } from "../types/phase2";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, init);
@@ -11,17 +11,19 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-export function getPhase2Summary() {
-  return request<Phase2Summary>("/api/v1/phase2/summary");
+export function getPhase2Summary(artifactId: string | null = null) {
+  const query = artifactId ? `?artifact_id=${encodeURIComponent(artifactId)}` : "";
+  return request<Phase2Summary>(`/api/v1/phase2/summary${query}`);
 }
 
-export function getPhase2Preview(payload: { subject: number; img_no: number } & Partial<Phase2Prep>): Promise<Phase2Preview>;
-export function getPhase2Preview(file: File, prep: Partial<Phase2Prep>): Promise<Phase2Preview>;
-export function getPhase2Preview(payload: ({ subject: number; img_no: number } & Partial<Phase2Prep>) | File, prep: Partial<Phase2Prep> = {}) {
+export function getPhase2Preview(payload: { subject: number; img_no: number; artifact_id?: string | null } & Partial<Phase2Prep>): Promise<Phase2Preview>;
+export function getPhase2Preview(file: File, prep: Partial<Phase2Prep>, artifactId?: string | null): Promise<Phase2Preview>;
+export function getPhase2Preview(payload: ({ subject: number; img_no: number; artifact_id?: string | null } & Partial<Phase2Prep>) | File, prep: Partial<Phase2Prep> = {}, artifactId: string | null = null) {
   if (payload instanceof File) {
     const form = new FormData();
     form.append("file", payload);
     Object.entries(prep).forEach(([key, value]) => form.append(key, String(value)));
+    if (artifactId) form.append("artifact_id", artifactId);
     return request<Phase2Preview>("/api/v1/phase2/preview", { method: "POST", body: form });
   }
   return request<Phase2Preview>("/api/v1/phase2/preview", {
@@ -31,22 +33,18 @@ export function getPhase2Preview(payload: ({ subject: number; img_no: number } &
   });
 }
 
-export function getPhase2Comparison(force = false) {
-  return request<Phase2Comparison>(`/api/v1/phase2/compare-options?force=${force}`);
-}
-
-export function getPhase2SplitPreview(split: Phase2Split) {
+export function getPhase2SplitPreview(split: Phase2Split, artifactId: string | null = null) {
   return request<Phase2SplitPreview>("/api/v1/phase2/split-preview", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(split),
+    body: JSON.stringify({ ...split, artifact_id: artifactId }),
   });
 }
 
-export function applyPhase2Split(split: Phase2Split) {
+export function applyPhase2Pipeline(prep: Phase2Prep, split: Phase2Split, artifactId: string | null = null) {
   return request<Phase2SplitApplyResult>("/api/v1/phase2/split/apply", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(split),
+    body: JSON.stringify({ prep, split, artifact_id: artifactId }),
   });
 }

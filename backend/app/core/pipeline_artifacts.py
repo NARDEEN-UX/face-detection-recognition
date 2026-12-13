@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import os
 import shutil
 import tempfile
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -21,11 +21,15 @@ from app.core.preprocess import (
     save_phase2_dataset,
 )
 
+_TEMP_DIRECTORY = tempfile.TemporaryDirectory(prefix="face-pipeline-")
+_TEMP_ROOT = Path(_TEMP_DIRECTORY.name)
+_TEMP_ARTIFACTS: dict[str, tuple[Path, Path]] = {}
+
 
 def _validate_workflow_split(split: dict[str, Any]) -> None:
     subjects = load_ground_truth().groupby("subject").size()
     identity_count = len(subjects)
-    if split["n_unknown"] < 2 or split["n_unknown"] > identity_count - 2:
+    if split["n_unknown"] < 0 or split["n_unknown"] > identity_count - 2:
         raise ValueError("Unknown identities must leave at least two identities for training and evaluation")
     if split["n_train"] < 2 or split["n_train"] >= int(subjects.min()):
         raise ValueError(
@@ -38,28 +42,6 @@ def _saved_component_count(path: Path) -> int:
         return K_FINAL
     with np.load(path, allow_pickle=False) as archive:
         return int(archive["K"])
-
-
-def _commit_artifacts(
-    staged_paths: tuple[Path, Path],
-    target_paths: tuple[Path, Path],
-    backup_paths: tuple[Path, Path],
-) -> None:
-    for source, backup in zip(target_paths, backup_paths):
-        if source.exists():
-            shutil.copy2(source, backup)
-    replaced: list[Path] = []
-    try:
-        for staged, target in zip(staged_paths, target_paths):
-            os.replace(staged, target)
-            replaced.append(target)
-    except OSError:
-        for target, backup in zip(target_paths, backup_paths):
-            if backup.exists():
-                os.replace(backup, target)
-            elif target in replaced and target.exists():
-                target.unlink()
-        raise
 
 
 def clear_pipeline_caches() -> None:
@@ -77,48 +59,61 @@ def clear_pipeline_caches() -> None:
     clear_evaluation_cache()
 
 
-def apply_split_configuration(split: dict[str, Any]) -> dict[str, Any]:
-    """Rebuild and replace the saved Phase 2 and Phase 3 artifacts for a split."""
+def resolve_pipeline_artifacts(artifact_id: str | None = None) -> tuple[Path, Path]:
+    """Return canonical artifacts or the temporary artifact pair for this session."""
+    if artifact_id is None:
+        return PHASE2_DATASET_PATH, PCA_ARTIFACT_PATH
+    try:
+        return _TEMP_ARTIFACTS[artifact_id]
+    except KeyError as exc:
+        raise ValueError("Temporary pipeline artifact was not found; reload the saved defaults") from exc
 
+
+def _new_artifact_paths() -> tuple[str, Path, Path]:
+    artifact_id = uuid.uuid4().hex
+    directory = _TEMP_ROOT / artifact_id
+    directory.mkdir(parents=True, exist_ok=False)
+    return artifact_id, directory / "phase2_dataset.npz", directory / "phase3_pca.npz"
+
+
+def apply_split_configuration(
+    split: dict[str, Any],
+    prep: dict[str, Any] | None = None,
+    artifact_id: str | None = None,
+) -> dict[str, Any]:
+    """Save customized Phase 2 and matching PCA artifacts without changing defaults."""
     _validate_workflow_split(split)
-    current = load_phase2_dataset()
-    candidate: Phase2Dataset = build_phase2_dataset(current.prep, split)
-    component_count = _saved_component_count(PCA_ARTIFACT_PATH)
-    phase2_path = PHASE2_DATASET_PATH
-    phase3_path = PCA_ARTIFACT_PATH
-    phase2_path.parent.mkdir(parents=True, exist_ok=True)
-
-    with tempfile.TemporaryDirectory(prefix=".face-pipeline-", dir=phase2_path.parent) as temp_name:
-        temp_dir = Path(temp_name)
-        staged_phase2 = temp_dir / phase2_path.name
-        staged_phase3 = temp_dir / phase3_path.name
-        backup_phase2 = temp_dir / f"{phase2_path.stem}.backup.npz"
-        backup_phase3 = temp_dir / f"{phase3_path.stem}.backup.npz"
-        save_phase2_dataset(candidate, staged_phase2)
-        pca_result = rebuild_phase3_artifact(
-            staged_phase2,
-            staged_phase3,
-            component_count,
-            clamp_component_count=True,
-        )
-        _commit_artifacts(
-            (staged_phase2, staged_phase3),
-            (phase2_path, phase3_path),
-            (backup_phase2, backup_phase3),
-        )
-
-    clear_pipeline_caches()
+    current_phase2, current_phase3 = resolve_pipeline_artifacts(artifact_id)
+    current = load_phase2_dataset(current_phase2)
+    selected_prep = {**current.prep, **(prep or {})}
+    selected_prep.update({"he": "none", "norm": "scale01", "mask": True})
+    candidate: Phase2Dataset = build_phase2_dataset(selected_prep, split)
+    component_count = _saved_component_count(current_phase3)
+    new_id, phase2_path, phase3_path = _new_artifact_paths()
+    save_phase2_dataset(candidate, phase2_path)
+    pca_result = rebuild_phase3_artifact(
+        phase2_path,
+        phase3_path,
+        component_count,
+        clamp_component_count=True,
+    )
+    _TEMP_ARTIFACTS[new_id] = (phase2_path, phase3_path)
     return {
+        "artifact_id": new_id,
         "split": candidate.split,
+        "prep": candidate.prep,
         "counts": dataset_summary(candidate)["counts"],
         "k": int(pca_result["components"]),
         "pca_components_clamped": int(pca_result["components"]) != component_count,
     }
 
 
-def apply_pca_components(component_count: int) -> dict[str, int | str]:
-    """Rebuild the Phase 3 artifact with the selected PCA component count."""
-
-    result = rebuild_phase3_artifact(component_count=component_count)
-    clear_pipeline_caches()
+def apply_pca_components(component_count: int, artifact_id: str | None = None) -> dict[str, int | str]:
+    """Save a customized PCA artifact while leaving the canonical files untouched."""
+    source_phase2, _ = resolve_pipeline_artifacts(artifact_id)
+    new_id, phase2_path, phase3_path = _new_artifact_paths()
+    shutil.copy2(source_phase2, phase2_path)
+    result = rebuild_phase3_artifact(phase2_path, phase3_path, component_count)
+    _TEMP_ARTIFACTS[new_id] = (phase2_path, phase3_path)
+    result["artifact_id"] = new_id
     return result

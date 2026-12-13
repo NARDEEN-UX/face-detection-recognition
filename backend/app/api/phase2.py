@@ -8,10 +8,8 @@ import cv2
 import numpy as np
 from fastapi import APIRouter, HTTPException, Request
 
-from app.config import SPLIT
 from app.core.detector import detect_auto
 from app.core.preprocess import (
-    compare_preprocessing_options,
     dataset_summary,
     load_phase2_dataset,
     preview_payload,
@@ -19,7 +17,8 @@ from app.core.preprocess import (
     split_preview,
 )
 from app.core.pipeline_artifacts import apply_split_configuration
-from app.schemas import Phase2Split
+from app.core.pipeline_artifacts import resolve_pipeline_artifacts
+from app.schemas import Phase2PipelineApplyRequest
 
 
 router = APIRouter(prefix="/api/v1/phase2", tags=["phase2"])
@@ -34,12 +33,19 @@ def _prep_overrides(source: dict[str, Any]) -> dict[str, Any]:
     for key in ("margin", "width", "height", "he", "clip", "tile", "blur", "mask", "mask_scale", "norm"):
         if key not in source or source[key] in (None, ""):
             continue
+        if key == "he" and str(source[key]).lower() != "none":
+            raise HTTPException(status_code=422, detail="equalization is fixed to none")
+        if key == "norm" and str(source[key]).lower() != "scale01":
+            raise HTTPException(status_code=422, detail="normalization is fixed to scale01")
         if key in {"width", "height", "tile"}:
             result[key] = _number(source[key], int)
         elif key in {"margin", "clip", "blur", "mask_scale"}:
             result[key] = _number(source[key], float)
         elif key == "mask":
-            result[key] = source[key] if isinstance(source[key], bool) else str(source[key]).lower() in {"true", "1", "yes"}
+            enabled = source[key] if isinstance(source[key], bool) else str(source[key]).lower() in {"true", "1", "yes"}
+            if not enabled:
+                raise HTTPException(status_code=422, detail="the elliptical mask is always enabled")
+            result[key] = True
         else:
             result[key] = str(source[key])
     return result
@@ -64,8 +70,12 @@ def _decode_upload(contents: bytes) -> np.ndarray:
 
 
 @router.get("/summary")
-def get_phase2_summary():
-    data = load_phase2_dataset()
+def get_phase2_summary(artifact_id: str | None = None):
+    try:
+        phase2_path, _ = resolve_pipeline_artifacts(artifact_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    data = load_phase2_dataset(phase2_path)
     values = dataset_summary(data)
     rng = np.random.default_rng(1)
     picks = rng.choice(len(data.X_train), min(8, len(data.X_train)), replace=False)
@@ -83,10 +93,16 @@ def get_phase2_summary():
 @router.post("/preview")
 async def phase2_preview(request: Request):
     source, upload = await _preview_input(request)
+    artifact_id = str(source.get("artifact_id") or "") or None
+    try:
+        phase2_path, _ = resolve_pipeline_artifacts(artifact_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    dataset = load_phase2_dataset(phase2_path)
     subject = _number(source.get("subject"), int)
     img_no = _number(source.get("img_no"), int)
     overrides = _prep_overrides(source)
-    prep = {**load_phase2_dataset().prep, **overrides} if overrides else load_phase2_dataset().prep
+    prep = {**dataset.prep, **overrides} if overrides else dataset.prep
     if subject is not None or img_no is not None:
         if subject is None or img_no is None:
             raise HTTPException(status_code=422, detail="subject and img_no must be provided together")
@@ -106,24 +122,31 @@ async def phase2_preview(request: Request):
     return {**preview_payload(image, box, prep), "source": metadata}
 
 
-@router.get("/compare-options")
-def get_compare_options(force: bool = False):
-    return compare_preprocessing_options(force=force)
-
-
 @router.post("/split-preview")
 async def get_split_preview(request: Request):
     try:
         body = await request.json()
     except ValueError:
         body = {}
-    return split_preview({**SPLIT, **body})
+    artifact_id = str(body.pop("artifact_id", "") or "") or None
+    try:
+        phase2_path, _ = resolve_pipeline_artifacts(artifact_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    dataset = load_phase2_dataset(phase2_path)
+    return split_preview({**dataset.split, **body})
 
 
 @router.post("/split/apply")
-def apply_split(body: Phase2Split):
+def apply_split(body: Phase2PipelineApplyRequest):
     try:
-        return apply_split_configuration(body.model_dump())
+        return apply_split_configuration(
+            body.split.model_dump(),
+            body.prep.model_dump(),
+            body.artifact_id,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except OSError as exc:

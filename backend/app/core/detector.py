@@ -27,7 +27,6 @@ from app.config import (
 )
 from app.core.dataset import load_ground_truth
 from app.core.image_io import read_image
-from app.schemas import DetectionMethod
 
 
 Box = tuple[int, int, int, int]
@@ -211,18 +210,6 @@ def detect_auto(img: np.ndarray) -> Box | None:
         return _detect_haar_calibrated(img)
     box = _detect_haar_calibrated(img)
     return box if box is not None else _detect_skin(img)
-
-
-def detect_with_method(img: np.ndarray, method: DetectionMethod) -> Box | None:
-    if method is DetectionMethod.auto:
-        return detect_auto(img)
-    if method is DetectionMethod.haar_calibrated:
-        return _detect_haar_calibrated(img)
-    if method is DetectionMethod.haar_raw:
-        return _detect_haar_raw(img)
-    if method is DetectionMethod.skin:
-        return _detect_skin(img)
-    raise ValueError(f"Unsupported detection method: {method}")
 
 
 def iou(box_a: Box | None, box_b: Box | None) -> float:

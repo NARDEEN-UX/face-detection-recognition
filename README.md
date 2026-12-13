@@ -86,7 +86,7 @@ Pop-Location
 ```
 
 This atomically replaces `face_detection_dataset\phase3_pca.npz`, projecting the
-training, known-test, and unknown splits with the same 40-component model. Run
+training, known-test, and unknown splits with the configured component count (207 by default). Run
 the backend tests after regeneration to verify projection alignment.
 
 ### 4. Start the API server
@@ -109,7 +109,6 @@ Phase 2 and Phase 3 are registered in the same server:
 
 - `GET /api/v1/phase2/summary`
 - `POST /api/v1/phase2/preview`
-- `GET /api/v1/phase2/compare-options`
 - `POST /api/v1/phase2/split-preview`
 - `POST /api/v1/phase2/split/apply`
 - `GET /api/v1/phase3/summary`
@@ -118,11 +117,11 @@ Phase 2 and Phase 3 are registered in the same server:
 - `GET /api/v1/phase3/k-analysis`
 - `POST /api/v1/phase3/components`
 
-The normal Phase 2/3 path loads `face_detection_dataset\phase2_dataset.npz`
-and `phase3_pca.npz`. Applying a split saves new Phase 2 and Phase 3 artifacts
-together, recalculates the train/test/unknown counts, and keeps their projections
-aligned. Saving a PCA component count rebuilds the Phase 3 artifact so all
-subsequent training, evaluation, and recognition use that K.
+The canonical Phase 2/3 artifacts use `none` equalization, `scale01` normalization,
+an enabled elliptical mask, six unknown identities, 12 training images per known
+identity, and 207 PCA components. Applying customized Phase 2 or Phase 3 settings
+creates temporary artifacts for the running server session and does not overwrite
+those canonical defaults.
 
 Interactive API documentation is available at
 `http://127.0.0.1:8000/docs`.
@@ -146,9 +145,8 @@ containing one finite value per saved PCA component. An optional non-negative
 `threshold` overrides the calibrated default.
 
 `POST /api/v1/phase4/recognize-image` expects a multipart `file` upload of at
-most 10 MB. Its optional `method` query selects `auto` (Auto Hybrid),
-`haar_calibrated`, `haar_raw`, or `skin`; it defaults to `auto`. The route
-applies preprocessing settings saved with the PCA artifact and recognizes the
+most 10 MB. The route always uses Auto Hybrid detection, applies preprocessing
+settings saved with the PCA artifact, and recognizes the
 face with the selected saved classifier, or PCA + Euclidean 1-NN when no
 `model_id` is provided. An optional `threshold` overrides the calibrated
 default. The response distinguishes an accepted identity, a rejected/unknown

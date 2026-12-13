@@ -30,6 +30,7 @@ export default function App() {
   const [summary, setSummary] = useState<DatasetSummary | null>(null);
   const [latency, setLatency] = useState<number | null>(null);
   const [studioFile, setStudioFile] = useState<File | null>(null);
+  const [artifactId, setArtifactId] = useState<string | null>(null);
   const [selectedModel, setSelectedModel] = useState<TrainedModel | null>(readSelectedModel);
 
   async function refreshConnection() {
@@ -55,7 +56,7 @@ export default function App() {
   const page = view === "overview"
     ? <OverviewPage summary={summary} onNavigate={setView} />
     : view === "phase1"
-      ? <Phase1DetectionPage summary={summary} />
+      ? <Phase1DetectionPage summary={summary} backendOnline={health?.status === "ok" && health.dataset_accessible} />
       : view === "phase2"
         ? <Phase2PreprocessingPage onPipelineChanged={() => setSelectedModel(null)} />
         : view === "phase3"
@@ -67,5 +68,5 @@ export default function App() {
                 : view === "phase6"
                   ? <Phase6EvaluationPage />
                   : <UpcomingPhasePage view={view} onNavigate={setView} />;
-  return <StudioInputContext.Provider value={{ file: studioFile, setFile: setStudioFile }}><div className="min-h-screen bg-slate-50 text-slate-950 transition-colors dark:bg-canvas dark:text-white"><div className="flex min-h-screen"><Sidebar view={view} onNavigate={setView} /><div className="min-w-0 flex-1"><TopBar view={view} health={health} summary={summary} latency={latency} dark={dark} onToggleTheme={() => setDark((value) => !value)} onRetry={() => void refreshConnection()} /><div className="border-b border-slate-200 bg-white px-5 py-3 dark:border-slate-800 dark:bg-slate-950 lg:hidden"><select value={view} onChange={(event) => setView(event.target.value as AppView)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"><option value="overview">Overview</option><option value="phase1">Phase 1 · Face Detection</option><option value="phase2">Phase 2 · Preprocessing & Split</option><option value="phase3">Phase 3 · PCA / Eigenfaces</option><option value="phase4">Recognition + Detection</option><option value="phase5">Live Training</option><option value="phase6">Model Evaluation</option></select></div><main>{page}</main></div></div></div></StudioInputContext.Provider>;
+  return <StudioInputContext.Provider value={{ file: studioFile, setFile: setStudioFile, artifactId, setArtifactId }}><div className="min-h-screen bg-slate-50 text-slate-950 transition-colors dark:bg-canvas dark:text-white"><div className="flex min-h-screen"><Sidebar view={view} onNavigate={setView} /><div className="min-w-0 flex-1"><TopBar view={view} health={health} summary={summary} latency={latency} dark={dark} onToggleTheme={() => setDark((value) => !value)} onRetry={() => void refreshConnection()} /><div className="border-b border-slate-200 bg-white px-5 py-3 dark:border-slate-800 dark:bg-slate-950 lg:hidden"><select value={view} onChange={(event) => setView(event.target.value as AppView)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"><option value="overview">Overview</option><option value="phase1">Phase 1 · Face Detection</option><option value="phase2">Phase 2 · Preprocessing & Split</option><option value="phase3">Phase 3 · PCA / Eigenfaces</option><option value="phase4">Recognition + Detection</option><option value="phase5">Live Training</option><option value="phase6">Model Evaluation</option></select></div><main>{page}</main></div></div></div></StudioInputContext.Provider>;
 }

@@ -21,9 +21,9 @@ def _required(archive: np.lib.npyio.NpzFile, name: str) -> np.ndarray:
     return np.asarray(archive[name])
 
 
-def _matrix(archive: np.lib.npyio.NpzFile, name: str) -> np.ndarray:
+def _matrix(archive: np.lib.npyio.NpzFile, name: str, allow_empty: bool = False) -> np.ndarray:
     values = np.asarray(_required(archive, name), dtype=np.float64)
-    if values.ndim != 2 or values.shape[0] == 0 or values.shape[1] == 0:
+    if values.ndim != 2 or (values.shape[0] == 0 and not allow_empty) or values.shape[1] == 0:
         raise ValueError(f"Phase 2 array '{name}' must be a non-empty 2D array")
     if not np.isfinite(values).all():
         raise ValueError(f"Phase 2 array '{name}' contains non-finite values")
@@ -71,7 +71,7 @@ def rebuild_phase3_artifact(
     with np.load(source_path, allow_pickle=False) as archive:
         train = _matrix(archive, "X_train")
         known_test = _matrix(archive, "X_test")
-        unknown = _matrix(archive, "X_unk")
+        unknown = _matrix(archive, "X_unk", allow_empty=True)
         train_labels = _labels(archive, "y_train", train.shape[0])
         known_test_labels = _labels(archive, "y_test", known_test.shape[0])
         unknown_labels = _labels(archive, "y_unk", unknown.shape[0])

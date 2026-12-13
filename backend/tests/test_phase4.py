@@ -79,11 +79,11 @@ def test_phase3_loader_validates_projection_dimensions(tmp_path):
 
 def test_repository_phase3_artifact_loads_and_splits_unknown_identities():
     data = load_recognition_data_from(PCA_ARTIFACT_PATH)
-    assert data.train.shape == (400, 40)
-    assert data.known_test.shape == (200, 40)
-    assert data.unknown.shape == (150, 40)
-    assert len(data.unknown_calibration_labels) == 5
-    assert len(data.unknown_evaluation_labels) == 5
+    assert data.train.shape == (528, 207)
+    assert data.known_test.shape == (132, 207)
+    assert data.unknown.shape == (90, 207)
+    assert len(data.unknown_calibration_labels) == 3
+    assert len(data.unknown_evaluation_labels) == 3
     assert not set(data.unknown_calibration_labels) & set(data.unknown_evaluation_labels)
     exact_match = nearest_neighbors(
         data.train,

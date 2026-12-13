@@ -29,7 +29,7 @@ function ImagePanel({ title, image, subtitle }: { title: string; image?: string;
 }
 
 export function Phase3PcaPage({ onPipelineChanged }: { onPipelineChanged: () => void }) {
-  const { file: sharedFile, setFile: setSharedFile } = useStudioInput();
+  const { file: sharedFile, setFile: setSharedFile, artifactId, setArtifactId } = useStudioInput();
   const [tab, setTab] = useState<PcaTab>("explorer");
   const [summary, setSummary] = useState<Phase3Summary | null>(null);
   const [eigenfaces, setEigenfaces] = useState<EigenfacePage | null>(null);
@@ -38,8 +38,8 @@ export function Phase3PcaPage({ onPipelineChanged }: { onPipelineChanged: () => 
   const [reconstruction, setReconstruction] = useState<ReconstructionResponse | null>(null);
   const [split, setSplit] = useState<"train" | "known_test" | "unknown">("train");
   const [index, setIndex] = useState(0);
-  const [k, setK] = useState(40);
-  const [recognitionK, setRecognitionK] = useState(40);
+  const [k, setK] = useState(207);
+  const [recognitionK, setRecognitionK] = useState(207);
   const [uploadFile, setUploadFile] = useState<File | null>(sharedFile);
   const [busy, setBusy] = useState(true);
   const [savingK, setSavingK] = useState(false);
@@ -47,9 +47,9 @@ export function Phase3PcaPage({ onPipelineChanged }: { onPipelineChanged: () => 
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => { setUploadFile(sharedFile); }, [sharedFile]);
-  useEffect(() => { getPhase3Summary().then((data) => { setSummary(data); setK(data.k_final); setRecognitionK(data.k_final); }).catch((e) => setError(e instanceof Error ? e.message : "PCA summary unavailable.")).finally(() => setBusy(false)); }, []);
-  useEffect(() => { if (tab !== "explorer" || !summary) return; getEigenfaces(page).then(setEigenfaces).catch((e) => setError(e instanceof Error ? e.message : "Eigenfaces unavailable.")); }, [tab, page, summary]);
-  useEffect(() => { if (tab !== "analysis" || analysis) return; setBusy(true); getKAnalysis().then(setAnalysis).catch((e) => setError(e instanceof Error ? e.message : "PCA analysis unavailable.")).finally(() => setBusy(false)); }, [tab, analysis]);
+  useEffect(() => { setBusy(true); getPhase3Summary(artifactId).then((data) => { setSummary(data); setK(data.k_final); setRecognitionK(data.k_final); }).catch((e) => setError(e instanceof Error ? e.message : "PCA summary unavailable.")).finally(() => setBusy(false)); }, [artifactId]);
+  useEffect(() => { if (tab !== "explorer" || !summary) return; getEigenfaces(page, 16, artifactId).then(setEigenfaces).catch((e) => setError(e instanceof Error ? e.message : "Eigenfaces unavailable.")); }, [tab, page, summary, artifactId]);
+  useEffect(() => { if (tab !== "analysis" || !summary) return; setBusy(true); getKAnalysis(artifactId).then(setAnalysis).catch((e) => setError(e instanceof Error ? e.message : "PCA analysis unavailable.")).finally(() => setBusy(false)); }, [tab, summary, artifactId]);
   useEffect(() => {
     if (tab !== "reconstruct") return;
     let cancelled = false;
@@ -57,26 +57,27 @@ export function Phase3PcaPage({ onPipelineChanged }: { onPipelineChanged: () => 
       setBusy(true);
       setError(null);
       const request = uploadFile
-        ? reconstructUploadedFace(uploadFile, k)
-        : reconstructFace(split, index, k);
+        ? reconstructUploadedFace(uploadFile, k, 0, artifactId)
+        : reconstructFace(split, index, k, 0, artifactId);
       request.then((data) => { if (!cancelled) setReconstruction(data); })
         .catch((e) => { if (!cancelled) { setReconstruction(null); setError(e instanceof Error ? e.message : "Reconstruction unavailable."); } })
         .finally(() => { if (!cancelled) setBusy(false); });
     }, 180);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [tab, split, index, k, uploadFile]);
+  }, [tab, split, index, k, uploadFile, artifactId]);
 
   async function applyRecognitionK() {
     setSavingK(true);
     setError(null);
     setNotice(null);
     try {
-      const saved = await savePcaComponents(recognitionK);
+      const saved = await savePcaComponents(recognitionK, artifactId);
+      setArtifactId(saved.artifact_id);
       setRecognitionK(saved.k);
       onPipelineChanged();
-      setNotice(`Saved K=${saved.k}. Training, evaluation, and recognition now use this PCA projection.`);
+      setNotice(`Saved K=${saved.k} in a temporary Phase 3 artifact. Canonical default artifacts were not changed.`);
       try {
-        const updated = await getPhase3Summary();
+        const updated = await getPhase3Summary(saved.artifact_id);
         setSummary(updated);
         setK(updated.k_final);
       } catch {
@@ -119,13 +120,13 @@ function ExplorerTab({ summary, eigenfaces, page, setPage, milestones }: { summa
   const verification = summary?.svd_verification;
   const total = eigenfaces?.total ?? summary?.total_eigenfaces ?? 398;
   const pageCount = Math.max(1, Math.ceil(total / (eigenfaces?.page_size ?? 16)));
-  const selectedK = summary?.k_final ?? 40;
+  const selectedK = summary?.k_final ?? 207;
   const pixelDim = summary?.pixel_dim ?? 6144;
   return <div className="space-y-4">
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <Kpi label="Training set" value={`${summary?.n_train ?? 400} × ${pixelDim}`} detail="faces × pixels" icon={DatabaseIcon} />
       <Kpi label="Total eigenfaces" value={String(total)} detail="rank N − 1" icon={Layers3} color="text-violet-600 dark:text-violet-300" />
-      <Kpi label="Selected K_FINAL" value={`k=${selectedK}`} detail={`${(summary?.variance_kept_pct ?? 76.6).toFixed(1)}% variance · ${(pixelDim / Math.max(1, selectedK)).toFixed(1)}× compression`} icon={Target} color="text-lime-600 dark:text-lime-300" />
+      <Kpi label="Selected K_FINAL" value={`k=${selectedK}`} detail={`${(summary?.variance_kept_pct ?? 0).toFixed(1)}% variance · ${(pixelDim / Math.max(1, selectedK)).toFixed(1)}× compression`} icon={Target} color="text-lime-600 dark:text-lime-300" />
       <Kpi label="Variance milestones" value={`${milestones.k90} / ${milestones.k95} / ${milestones.k99}`} detail="90% / 95% / 99% variance" icon={Gauge} color="text-amber-600 dark:text-amber-300" />
     </div>
     <Panel>
@@ -160,9 +161,9 @@ function ReconstructionTab({ summary, reconstruction, split, setSplit, index, se
   const presets = [
     { value: 5, label: "k=5" },
     { value: 20, label: "k=20" },
-    { value: summary?.k_final ?? 40, label: `k=${summary?.k_final ?? 40} · Final` },
-    { value: summary?.k90 ?? 109, label: `k=${summary?.k90 ?? 109} · 90%` },
-    { value: summary?.k95 ?? 178, label: `k=${summary?.k95 ?? 178} · 95%` },
+    { value: summary?.k_final ?? 207, label: `k=${summary?.k_final ?? 207} · Final` },
+    { value: summary?.k90 ?? 1, label: `k=${summary?.k90 ?? "—"} · 90%` },
+    { value: summary?.k95 ?? 1, label: `k=${summary?.k95 ?? "—"} · 95%` },
     { value: maxK, label: `k=${maxK} · Max` },
   ];
   return <div className="space-y-4">
@@ -219,7 +220,7 @@ function AnalysisTab({ summary, analysis, milestones, busy }: { summary: Phase3S
   const unknownScatter = analysis.scatter_pc1_pc2.unknown.map(([x, y], index) => ({ x, y, label: `unknown ${index + 1}` }));
   const knownTrain = analysis.scatter_pc1_pc2.subjects.flatMap((subject) => subject.train.map(([x, y]) => ({ x, y, subject: `s${String(subject.subject).padStart(2, "0")}` })));
   const knownTest = analysis.scatter_pc1_pc2.subjects.flatMap((subject) => subject.known_test.map(([x, y]) => ({ x, y, subject: `s${String(subject.subject).padStart(2, "0")}` })));
-  return <div className="space-y-4"><div className="grid gap-4 xl:grid-cols-2"><ChartPanel title="Cumulative explained variance" subtitle="Reference lines mark the final and milestone choices"><ResponsiveContainer width="100%" height="100%"><LineChart data={variance}><CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 3" /><XAxis dataKey="k" type="number" tick={{ fontSize: 9, fill: "var(--chart-axis)" }} /><YAxis domain={[0, 100]} tick={{ fontSize: 9, fill: "var(--chart-axis)" }} /><Tooltip /><Line dataKey="variance_pct" name="Variance %" stroke="#22d3ee" dot={false} strokeWidth={2} /><ReferenceLine x={summary?.k_final ?? 40} stroke="#a3e635" strokeDasharray="4 4" label="Final" /><ReferenceLine x={milestones.k90} stroke="#fbbf24" strokeDasharray="4 4" label="90%" /><ReferenceLine x={milestones.k95} stroke="#f97316" strokeDasharray="4 4" label="95%" /><ReferenceLine x={milestones.k99} stroke="#f43f5e" strokeDasharray="4 4" label="99%" /></LineChart></ResponsiveContainer></ChartPanel><ChartPanel title="Reconstruction MSE" subtitle="Lower is better · log-like curve shown on a linear axis"><ResponsiveContainer width="100%" height="100%"><LineChart data={analysis.mse_curves}><CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 3" /><XAxis dataKey="k" type="number" tick={{ fontSize: 9, fill: "var(--chart-axis)" }} /><YAxis tick={{ fontSize: 9, fill: "var(--chart-axis)" }} /><Tooltip /><Line dataKey="train" name="Train" stroke="#22d3ee" dot={false} /><Line dataKey="known_test" name="Known test" stroke="#a78bfa" dot={false} /><Line dataKey="unknown" name="Unknown" stroke="#fbbf24" dot={false} /></LineChart></ResponsiveContainer></ChartPanel><ChartPanel title="Train-only LOO 1-NN accuracy" subtitle="No test data is used to select k"><ResponsiveContainer width="100%" height="100%"><LineChart data={analysis.loo_accuracy_curves}><CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 3" /><XAxis dataKey="k" type="number" tick={{ fontSize: 9, fill: "var(--chart-axis)" }} /><YAxis domain={[0, 100]} tick={{ fontSize: 9, fill: "var(--chart-axis)" }} /><Tooltip /><Line dataKey="skip_0" name="Skip 0" stroke="#22d3ee" dot={false} /><Line dataKey="skip_1" name="Skip 1" stroke="#a78bfa" dot={false} /><Line dataKey="skip_3" name="Skip 3" stroke="#fb7185" dot={false} /><ReferenceLine x={analysis.suggested_k.k_best} stroke="#a3e635" strokeDasharray="4 4" label={`Best k=${analysis.suggested_k.k_best}`} /></LineChart></ResponsiveContainer></ChartPanel><ChartPanel title="2D PCA feature space" subtitle="Circles=train · crosses=known test · triangles=unknown"><ResponsiveContainer width="100%" height="100%"><ScatterChart><CartesianGrid stroke="var(--chart-grid)" /><XAxis type="number" dataKey="x" name="PC1" tick={{ fontSize: 9, fill: "var(--chart-axis)" }} /><YAxis type="number" dataKey="y" name="PC2" tick={{ fontSize: 9, fill: "var(--chart-axis)" }} /><ZAxis range={[30, 30]} /><Tooltip cursor={{ strokeDasharray: "3 3" }} /><Scatter name="Unknown" data={unknownScatter} fill="#94a3b8" shape="triangle" /><Scatter name="Train" data={knownTrain} fill="#22d3ee" /><Scatter name="Known test" data={knownTest} fill="#f97316" shape="cross" /></ScatterChart></ResponsiveContainer></ChartPanel></div><Panel><h3 className="text-sm font-bold text-slate-900 dark:text-white">Selection summary</h3><div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-5"><SummaryCell label="90% variance" value={`k=${analysis.suggested_k.k90}`} /><SummaryCell label="95% variance" value={`k=${analysis.suggested_k.k95}`} /><SummaryCell label="99% variance" value={`k=${analysis.suggested_k.k99}`} /><SummaryCell label="Best LOO accuracy" value={`k=${analysis.suggested_k.k_best} · ${bestLooAccuracy == null ? "—" : `${bestLooAccuracy.toFixed(1)}%`}`} /><SummaryCell label="Final PCA" value={`k=${summary?.k_final ?? 40}, skip=${summary?.skip_final ?? 0}`} /></div></Panel></div>;
+  return <div className="space-y-4"><div className="grid gap-4 xl:grid-cols-2"><ChartPanel title="Cumulative explained variance" subtitle="Reference lines mark the final and milestone choices"><ResponsiveContainer width="100%" height="100%"><LineChart data={variance}><CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 3" /><XAxis dataKey="k" type="number" tick={{ fontSize: 9, fill: "var(--chart-axis)" }} /><YAxis domain={[0, 100]} tick={{ fontSize: 9, fill: "var(--chart-axis)" }} /><Tooltip /><Line dataKey="variance_pct" name="Variance %" stroke="#22d3ee" dot={false} strokeWidth={2} /><ReferenceLine x={summary?.k_final ?? 207} stroke="#a3e635" strokeDasharray="4 4" label="Final" /><ReferenceLine x={milestones.k90} stroke="#fbbf24" strokeDasharray="4 4" label="90%" /><ReferenceLine x={milestones.k95} stroke="#f97316" strokeDasharray="4 4" label="95%" /><ReferenceLine x={milestones.k99} stroke="#f43f5e" strokeDasharray="4 4" label="99%" /></LineChart></ResponsiveContainer></ChartPanel><ChartPanel title="Reconstruction MSE" subtitle="Lower is better · log-like curve shown on a linear axis"><ResponsiveContainer width="100%" height="100%"><LineChart data={analysis.mse_curves}><CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 3" /><XAxis dataKey="k" type="number" tick={{ fontSize: 9, fill: "var(--chart-axis)" }} /><YAxis tick={{ fontSize: 9, fill: "var(--chart-axis)" }} /><Tooltip /><Line dataKey="train" name="Train" stroke="#22d3ee" dot={false} /><Line dataKey="known_test" name="Known test" stroke="#a78bfa" dot={false} /><Line dataKey="unknown" name="Unknown" stroke="#fbbf24" dot={false} /></LineChart></ResponsiveContainer></ChartPanel><ChartPanel title="Train-only LOO 1-NN accuracy" subtitle="No test data is used to select k"><ResponsiveContainer width="100%" height="100%"><LineChart data={analysis.loo_accuracy_curves}><CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 3" /><XAxis dataKey="k" type="number" tick={{ fontSize: 9, fill: "var(--chart-axis)" }} /><YAxis domain={[0, 100]} tick={{ fontSize: 9, fill: "var(--chart-axis)" }} /><Tooltip /><Line dataKey="skip_0" name="Skip 0" stroke="#22d3ee" dot={false} /><Line dataKey="skip_1" name="Skip 1" stroke="#a78bfa" dot={false} /><Line dataKey="skip_3" name="Skip 3" stroke="#fb7185" dot={false} /><ReferenceLine x={analysis.suggested_k.k_best} stroke="#a3e635" strokeDasharray="4 4" label={`Best k=${analysis.suggested_k.k_best}`} /></LineChart></ResponsiveContainer></ChartPanel><ChartPanel title="2D PCA feature space" subtitle="Circles=train · crosses=known test · triangles=unknown"><ResponsiveContainer width="100%" height="100%"><ScatterChart><CartesianGrid stroke="var(--chart-grid)" /><XAxis type="number" dataKey="x" name="PC1" tick={{ fontSize: 9, fill: "var(--chart-axis)" }} /><YAxis type="number" dataKey="y" name="PC2" tick={{ fontSize: 9, fill: "var(--chart-axis)" }} /><ZAxis range={[30, 30]} /><Tooltip cursor={{ strokeDasharray: "3 3" }} /><Scatter name="Unknown" data={unknownScatter} fill="#94a3b8" shape="triangle" /><Scatter name="Train" data={knownTrain} fill="#22d3ee" /><Scatter name="Known test" data={knownTest} fill="#f97316" shape="cross" /></ScatterChart></ResponsiveContainer></ChartPanel></div><Panel><h3 className="text-sm font-bold text-slate-900 dark:text-white">Selection summary</h3><div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-5"><SummaryCell label="90% variance" value={`k=${analysis.suggested_k.k90}`} /><SummaryCell label="95% variance" value={`k=${analysis.suggested_k.k95}`} /><SummaryCell label="99% variance" value={`k=${analysis.suggested_k.k99}`} /><SummaryCell label="Best LOO accuracy" value={`k=${analysis.suggested_k.k_best} · ${bestLooAccuracy == null ? "—" : `${bestLooAccuracy.toFixed(1)}%`}`} /><SummaryCell label="Final PCA" value={`k=${summary?.k_final ?? 207}, skip=${summary?.skip_final ?? 0}`} /></div></Panel></div>;
 }
 
 function SummaryCell({ label, value }: { label: string; value: string }) { return <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 dark:border-slate-800 dark:bg-slate-950"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">{label}</p><p className="mt-1 text-sm font-black text-slate-800 dark:text-slate-100">{value}</p></div>; }
