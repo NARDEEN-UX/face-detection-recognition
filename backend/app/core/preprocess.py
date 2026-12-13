@@ -8,8 +8,11 @@ preprocessing or split parameters build the same arrays in memory.
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 from dataclasses import dataclass
 from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 import cv2
@@ -24,7 +27,8 @@ from app.config import (
     SPLIT,
 )
 from app.core.dataset import load_ground_truth
-from app.core.detector import detect_haar_calibrated, encode_image_data_uri, iou
+from app.core.detector import detect_auto, encode_image_data_uri, iou
+from app.core.image_io import read_image
 
 
 VALID_EQUALIZATIONS = {"none", "global", "clahe"}
@@ -178,12 +182,12 @@ def get_detection_dataframe():
     frame = load_ground_truth().reset_index(drop=True).copy()
     rows: list[dict[str, Any]] = []
     for row in frame.itertuples(index=False):
-        image_bgr = cv2.imread(str(row.full_path), cv2.IMREAD_COLOR)
+        image_bgr = read_image(row.full_path, cv2.IMREAD_COLOR)
         if image_bgr is None:
             raise FileNotFoundError(f"Could not read {row.full_path}")
         image = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB)
         gt = (int(row.x1), int(row.y1), int(row.x2), int(row.y2))
-        detected = detect_haar_calibrated(image)
+        detected = detect_auto(image)
         score = iou(detected, gt)
         found = detected is not None and score >= MIN_IOU
         box = detected if found or not FALLBACK_TO_GT else gt
@@ -202,7 +206,7 @@ def _gray_faces(margin: float, width: int, height: int) -> tuple[np.ndarray, ...
     frame = get_detection_dataframe()
     faces = []
     for row in frame.itertuples(index=False):
-        image_bgr = cv2.imread(row.full_path, cv2.IMREAD_COLOR)
+        image_bgr = read_image(row.full_path, cv2.IMREAD_COLOR)
         if image_bgr is None:
             raise FileNotFoundError(row.full_path)
         image = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB)
@@ -268,6 +272,40 @@ def build_phase2_dataset(prep: dict[str, Any] | None = None, split: dict[str, An
     return Phase2Dataset(x_all[train], labels[train], x_all[test], labels[test],
                          x_all[unknown], labels[unknown], prep_config["height"],
                          prep_config["width"], prep_config, split_config)
+
+
+def save_phase2_dataset(data: Phase2Dataset, path: Path = PHASE2_NPZ_PATH) -> None:
+    """Atomically save all Phase 2 arrays and the configuration that produced them."""
+
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="wb",
+            prefix=f".{path.stem}.",
+            suffix=".npz",
+            dir=path.parent,
+            delete=False,
+        ) as temporary_file:
+            temporary_path = Path(temporary_file.name)
+            np.savez_compressed(
+                temporary_file,
+                X_train=data.X_train,
+                y_train=data.y_train,
+                X_test=data.X_test,
+                y_test=data.y_test,
+                X_unk=data.X_unk,
+                y_unk=data.y_unk,
+                height=data.height,
+                width=data.width,
+                prep=json.dumps(data.prep, sort_keys=True),
+                split=json.dumps(data.split, sort_keys=True),
+            )
+        os.replace(temporary_path, path)
+    finally:
+        if temporary_path is not None and temporary_path.exists():
+            temporary_path.unlink()
 
 
 def phase2_data(prep: dict[str, Any] | None = None, split: dict[str, Any] | None = None) -> Phase2Dataset:
@@ -371,7 +409,7 @@ def sample_for_preview(subject: int, img_no: int) -> tuple[np.ndarray, tuple[int
     if rows.empty:
         raise KeyError(f"Sample s{subject:02d}/{img_no:02d} does not exist")
     row = rows.iloc[0]
-    image_bgr = cv2.imread(str(row.full_path), cv2.IMREAD_COLOR)
+    image_bgr = read_image(row.full_path, cv2.IMREAD_COLOR)
     if image_bgr is None:
         raise FileNotFoundError(str(row.full_path))
     image = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB)

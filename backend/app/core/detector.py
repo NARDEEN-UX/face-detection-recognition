@@ -26,6 +26,7 @@ from app.config import (
     SKIN_PARAMS,
 )
 from app.core.dataset import load_ground_truth
+from app.core.image_io import read_image
 
 
 Box = tuple[int, int, int, int]
@@ -308,25 +309,23 @@ def _metric_row(name: str, boxes: list[Box | None], ious: list[float], centers: 
 
 
 def evaluate_benchmark(force: bool = False) -> dict[str, Any]:
-    """Evaluate the five Phase 1 comparison detectors and cache the result."""
+    """Evaluate and cache Auto Hybrid detection performance."""
 
     global _BENCHMARK_CACHE
-    if not force and _BENCHMARK_CACHE is not None:
+    if not force and _BENCHMARK_CACHE is not None and _is_auto_benchmark(_BENCHMARK_CACHE):
         return _BENCHMARK_CACHE
     if not force and BENCHMARK_CACHE_PATH.exists():
         try:
-            _BENCHMARK_CACHE = json.loads(BENCHMARK_CACHE_PATH.read_text(encoding="utf-8"))
-            return _BENCHMARK_CACHE
+            cached = json.loads(BENCHMARK_CACHE_PATH.read_text(encoding="utf-8"))
+            if _is_auto_benchmark(cached):
+                _BENCHMARK_CACHE = cached
+                return cached
         except (OSError, json.JSONDecodeError):
             pass
 
     frame = load_ground_truth()
     detector_specs: list[tuple[str, Callable[[np.ndarray], Box | None]]] = [
-        ("Skin (color)", lambda image: detect_skin(image)),
-        ("Skin (grayscale)", lambda image: detect_skin(cv2.cvtColor(image, cv2.COLOR_RGB2GRAY))),
-        ("Haar (raw)", detect_haar_raw),
-        ("Haar (calibrated)", detect_haar_calibrated),
-        ("Auto", detect_auto),
+        ("Auto Hybrid", detect_auto),
     ]
     results: list[dict[str, Any]] = []
     failure_map: dict[str, list[dict[str, Any]]] = {name: [] for name, _ in detector_specs}
@@ -336,7 +335,10 @@ def evaluate_benchmark(force: bool = False) -> dict[str, Any]:
         centers: list[bool] = []
         times: list[float] = []
         for _, row in frame.iterrows():
-            image = cv2.cvtColor(cv2.imread(str(row.full_path), cv2.IMREAD_COLOR), cv2.COLOR_BGR2RGB)
+            image_bgr = read_image(row.full_path, cv2.IMREAD_COLOR)
+            if image_bgr is None:
+                raise FileNotFoundError(f"Could not read {row.full_path}")
+            image = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB)
             gt = (int(row.x1), int(row.y1), int(row.x2), int(row.y2))
             started = time.perf_counter()
             box = detector(image)
@@ -360,6 +362,16 @@ def evaluate_benchmark(force: bool = False) -> dict[str, Any]:
     return payload
 
 
+def _is_auto_benchmark(payload: Any) -> bool:
+    return (
+        isinstance(payload, dict)
+        and isinstance(payload.get("table"), list)
+        and len(payload["table"]) == 1
+        and isinstance(payload["table"][0], dict)
+        and payload["table"][0].get("method") == "Auto Hybrid"
+    )
+
+
 def generate_det_df(fallback_to_gt: bool = False, min_iou: float = MIN_IOU):
     """Build the notebook-style detection dataframe for the dataset pipeline.
 
@@ -371,9 +383,12 @@ def generate_det_df(fallback_to_gt: bool = False, min_iou: float = MIN_IOU):
     frame = load_ground_truth().reset_index(drop=True)
     rows = []
     for _, row in frame.iterrows():
-        image = cv2.cvtColor(cv2.imread(str(row.full_path), cv2.IMREAD_COLOR), cv2.COLOR_BGR2RGB)
+        image_bgr = read_image(row.full_path, cv2.IMREAD_COLOR)
+        if image_bgr is None:
+            raise FileNotFoundError(f"Could not read {row.full_path}")
+        image = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB)
         gt = (int(row.x1), int(row.y1), int(row.x2), int(row.y2))
-        box = detect_haar_calibrated(image)
+        box = detect_auto(image)
         score = iou(box, gt)
         found = box is not None and score >= min_iou
         used_gt = bool(not found and fallback_to_gt)

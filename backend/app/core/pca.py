@@ -180,6 +180,8 @@ def phase3_summary() -> dict[str, Any]:
     k_final = min(saved["k"], len(state.pca.components_))
     return {
         "n_train": int(state.data.X_train.shape[0]),
+        "known_test_samples": int(state.data.X_test.shape[0]),
+        "unknown_samples": int(state.data.X_unk.shape[0]),
         "pixel_dim": int(state.data.X_train.shape[1]),
         "total_eigenfaces": int(len(state.pca.components_)),
         "k_final": k_final,

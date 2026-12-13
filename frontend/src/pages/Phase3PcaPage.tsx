@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis } from "recharts";
-import { Activity, CheckCircle, ChevronLeft, ChevronRight, Database, Gauge, Layers3, LoaderCircle, ScanFace, Sigma, Target, UploadCloud } from "lucide-react";
-import { getEigenfaces, getKAnalysis, getPhase3Summary, reconstructFace, reconstructUploadedFace } from "../api/phase3Client";
+import { Activity, CheckCircle, ChevronLeft, ChevronRight, Database, Gauge, Layers3, LoaderCircle, Save, ScanFace, Sigma, Target, UploadCloud } from "lucide-react";
+import { getEigenfaces, getKAnalysis, getPhase3Summary, reconstructFace, reconstructUploadedFace, savePcaComponents } from "../api/phase3Client";
 import { useStudioInput } from "../context/studioInputContext";
 import type { EigenfacePage, KAnalysis, Phase3Summary, ReconstructionResponse } from "../types/phase3";
 
@@ -28,7 +28,7 @@ function ImagePanel({ title, image, subtitle }: { title: string; image?: string;
   return <div className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950"><div className="border-b border-slate-200 px-3 py-2 text-[10px] font-bold uppercase tracking-[0.15em] text-slate-500 dark:border-slate-800">{title}</div><div className="flex min-h-[190px] items-center justify-center p-3">{image ? <img src={image} alt={title} className="max-h-60 w-full rounded-xl object-contain" /> : <LoaderCircle size={22} className="animate-spin text-cyan-400" />}</div>{subtitle ? <p className="border-t border-slate-200 px-3 py-2 text-[10px] text-slate-400 dark:border-slate-800">{subtitle}</p> : null}</div>;
 }
 
-export function Phase3PcaPage() {
+export function Phase3PcaPage({ onPipelineChanged }: { onPipelineChanged: () => void }) {
   const { file: sharedFile, setFile: setSharedFile } = useStudioInput();
   const [tab, setTab] = useState<PcaTab>("explorer");
   const [summary, setSummary] = useState<Phase3Summary | null>(null);
@@ -39,12 +39,15 @@ export function Phase3PcaPage() {
   const [split, setSplit] = useState<"train" | "known_test" | "unknown">("train");
   const [index, setIndex] = useState(0);
   const [k, setK] = useState(40);
+  const [recognitionK, setRecognitionK] = useState(40);
   const [uploadFile, setUploadFile] = useState<File | null>(sharedFile);
   const [busy, setBusy] = useState(true);
+  const [savingK, setSavingK] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => { setUploadFile(sharedFile); }, [sharedFile]);
-  useEffect(() => { getPhase3Summary().then((data) => { setSummary(data); setK(data.k_final); }).catch((e) => setError(e instanceof Error ? e.message : "PCA summary unavailable.")).finally(() => setBusy(false)); }, []);
+  useEffect(() => { getPhase3Summary().then((data) => { setSummary(data); setK(data.k_final); setRecognitionK(data.k_final); }).catch((e) => setError(e instanceof Error ? e.message : "PCA summary unavailable.")).finally(() => setBusy(false)); }, []);
   useEffect(() => { if (tab !== "explorer" || !summary) return; getEigenfaces(page).then(setEigenfaces).catch((e) => setError(e instanceof Error ? e.message : "Eigenfaces unavailable.")); }, [tab, page, summary]);
   useEffect(() => { if (tab !== "analysis" || analysis) return; setBusy(true); getKAnalysis().then(setAnalysis).catch((e) => setError(e instanceof Error ? e.message : "PCA analysis unavailable.")).finally(() => setBusy(false)); }, [tab, analysis]);
   useEffect(() => {
@@ -63,9 +66,53 @@ export function Phase3PcaPage() {
     return () => { cancelled = true; window.clearTimeout(timer); };
   }, [tab, split, index, k, uploadFile]);
 
-  const maxIndex = split === "train" ? 399 : split === "known_test" ? 199 : 149;
+  async function applyRecognitionK() {
+    setSavingK(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const saved = await savePcaComponents(recognitionK);
+      setRecognitionK(saved.k);
+      onPipelineChanged();
+      setNotice(`Saved K=${saved.k}. Training, evaluation, and recognition now use this PCA projection.`);
+      try {
+        const updated = await getPhase3Summary();
+        setSummary(updated);
+        setK(updated.k_final);
+      } catch {
+        setError("K was saved, but the refreshed PCA summary could not be loaded.");
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not save the selected PCA component count.");
+    } finally {
+      setSavingK(false);
+    }
+  }
+
+  const maxIndex = split === "train"
+    ? Math.max(0, (summary?.n_train ?? 400) - 1)
+    : split === "known_test"
+      ? Math.max(0, (summary?.known_test_samples ?? 200) - 1)
+      : Math.max(0, (summary?.unknown_samples ?? 150) - 1);
   const milestones = analysis?.suggested_k || summary ? { k90: analysis?.suggested_k.k90 ?? summary?.k90 ?? 0, k95: analysis?.suggested_k.k95 ?? summary?.k95 ?? 0, k99: analysis?.suggested_k.k99 ?? summary?.k99 ?? 0 } : { k90: 0, k95: 0, k99: 0 };
-  return <div id="phase3-studio" className="mx-auto max-w-[1600px] space-y-5 p-5 md:p-8"><div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between"><div><p className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-600 dark:text-cyan-300"><span className="h-1.5 w-1.5 rounded-full bg-lime-400" /> Phase 3 · PCA / eigenfaces</p><h2 className="text-3xl font-black tracking-tight text-slate-950 dark:text-white">Find the face space.</h2><p className="mt-2 max-w-2xl text-sm text-slate-500 dark:text-slate-400">From-scratch eigenspaces, transparent reconstruction, and a k-selection lab with no test leakage.</p></div><div className="flex flex-wrap items-center gap-1 rounded-2xl border border-slate-200 bg-white p-1.5 dark:border-slate-800 dark:bg-slate-900"><TabButton active={tab === "explorer"} label="Eigenfaces explorer" icon={Layers3} onClick={() => setTab("explorer")} /><TabButton active={tab === "reconstruct"} label="Reconstruction" icon={ScanFace} onClick={() => setTab("reconstruct")} /><TabButton active={tab === "analysis"} label="k analysis" icon={Activity} onClick={() => setTab("analysis")} /></div></div>{error ? <div className="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700 dark:border-rose-400/20 dark:bg-rose-400/5 dark:text-rose-300"><span>{error}</span><button onClick={() => setError(null)}>Dismiss</button></div> : null}{tab === "explorer" ? <ExplorerTab summary={summary} eigenfaces={eigenfaces} page={page} setPage={setPage} milestones={milestones} /> : null}{tab === "reconstruct" ? <ReconstructionTab summary={summary} reconstruction={reconstruction} split={split} setSplit={(value) => { setSplit(value); setIndex(0); }} index={index} setIndex={setIndex} maxIndex={maxIndex} k={k} setK={setK} busy={busy} uploadFile={uploadFile} onUpload={(file) => { setUploadFile(file); setSharedFile(file); }} /> : null}{tab === "analysis" ? <AnalysisTab summary={summary} analysis={analysis} milestones={milestones} busy={busy} /> : null}</div>;
+  return <div id="phase3-studio" className="mx-auto max-w-[1600px] space-y-5 p-5 md:p-8">
+    <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+      <div><p className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-600 dark:text-cyan-300"><span className="h-1.5 w-1.5 rounded-full bg-lime-400" /> Phase 3 · PCA / eigenfaces</p><h2 className="text-3xl font-black tracking-tight text-slate-950 dark:text-white">Find the face space.</h2><p className="mt-2 max-w-2xl text-sm text-slate-500 dark:text-slate-400">Choose and save the PCA feature count used by every recognition method.</p></div>
+      <div className="flex flex-wrap items-center gap-1 rounded-2xl border border-slate-200 bg-white p-1.5 dark:border-slate-800 dark:bg-slate-900"><TabButton active={tab === "explorer"} label="Eigenfaces explorer" icon={Layers3} onClick={() => setTab("explorer")} /><TabButton active={tab === "reconstruct"} label="Reconstruction" icon={ScanFace} onClick={() => setTab("reconstruct")} /><TabButton active={tab === "analysis"} label="k analysis" icon={Activity} onClick={() => setTab("analysis")} /></div>
+    </div>
+    <Panel className="flex flex-wrap items-end justify-between gap-4">
+      <div><h3 className="text-sm font-bold text-slate-900 dark:text-white">Recognition PCA components</h3><p className="mt-1 max-w-2xl text-[11px] text-slate-500 dark:text-slate-400">Saving K rebuilds the shared Phase 3 artifact. The selected K is then used for Euclidean and classifier training, evaluation, and recognition.</p></div>
+      <div className="flex items-end gap-2">
+        <label className="text-[10px] font-bold text-slate-500">K (1–{summary?.total_eigenfaces ?? "—"})<input type="number" min={1} max={summary?.total_eigenfaces} value={recognitionK} onChange={(event) => setRecognitionK(Number(event.target.value))} className="mt-1 block w-28 rounded-lg border border-slate-200 bg-white px-2 py-2 font-mono text-sm dark:border-slate-800 dark:bg-slate-950" /></label>
+        <button type="button" onClick={() => void applyRecognitionK()} disabled={savingK || busy || !summary || recognitionK < 1 || recognitionK > summary.total_eigenfaces} className="flex items-center gap-2 rounded-xl bg-cyan-500 px-3 py-2.5 text-xs font-bold text-slate-950 disabled:cursor-not-allowed disabled:opacity-50">{savingK ? <LoaderCircle size={14} className="animate-spin" /> : <Save size={14} />}{savingK ? "Saving…" : "Save K"}</button>
+      </div>
+    </Panel>
+    {notice ? <div role="status" className="rounded-xl border border-lime-200 bg-lime-50 px-4 py-3 text-xs text-lime-700 dark:border-lime-400/20 dark:bg-lime-400/5 dark:text-lime-300">{notice}</div> : null}
+    {error ? <div className="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700 dark:border-rose-400/20 dark:bg-rose-400/5 dark:text-rose-300"><span>{error}</span><button onClick={() => setError(null)}>Dismiss</button></div> : null}
+    {tab === "explorer" ? <ExplorerTab summary={summary} eigenfaces={eigenfaces} page={page} setPage={setPage} milestones={milestones} /> : null}
+    {tab === "reconstruct" ? <ReconstructionTab summary={summary} reconstruction={reconstruction} split={split} setSplit={(value) => { setSplit(value); setIndex(0); }} index={index} setIndex={setIndex} maxIndex={maxIndex} k={k} setK={setK} busy={busy} uploadFile={uploadFile} onUpload={(file) => { setUploadFile(file); setSharedFile(file); }} /> : null}
+    {tab === "analysis" ? <AnalysisTab summary={summary} analysis={analysis} milestones={milestones} busy={busy} /> : null}
+  </div>;
 }
 
 function ExplorerTab({ summary, eigenfaces, page, setPage, milestones }: { summary: Phase3Summary | null; eigenfaces: EigenfacePage | null; page: number; setPage: (value: number) => void; milestones: { k90: number; k95: number; k99: number } }) {

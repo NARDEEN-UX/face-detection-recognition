@@ -9,9 +9,11 @@ import numpy as np
 from fastapi import APIRouter, HTTPException, Request
 
 from app.config import K_FINAL, SKIP_FINAL
-from app.core.detector import detect_haar_calibrated, encode_image_data_uri
+from app.core.detector import detect_auto, encode_image_data_uri
+from app.core.pipeline_artifacts import apply_pca_components
 from app.core.pca import get_k_analysis, get_pca_state, phase3_summary
 from app.core.preprocess import face_to_gray, load_phase2_dataset, preprocess_stages
+from app.schemas import PCAComponentsRequest
 
 
 router = APIRouter(prefix="/api/v1/phase3", tags=["phase3"])
@@ -52,9 +54,9 @@ def _upload_vector(contents: bytes) -> tuple[np.ndarray, int, int]:
     if image_bgr is None:
         raise HTTPException(status_code=400, detail="Uploaded file is not a supported image")
     image = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB)
-    box = detect_haar_calibrated(image)
+    box = detect_auto(image)
     if box is None:
-        raise HTTPException(status_code=400, detail="Haar calibrated detection did not find a face in the uploaded image")
+        raise HTTPException(status_code=400, detail="Auto Hybrid did not find a face in the uploaded image")
     prep = load_phase2_dataset().prep
     gray = face_to_gray(image, box, prep["margin"], prep["width"], prep["height"])
     _, final = preprocess_stages(gray, **{key: prep[key] for key in ("he", "clip", "tile", "blur", "mask", "mask_scale", "norm")})
@@ -117,3 +119,19 @@ async def reconstruct(request: Request):
 @router.get("/k-analysis")
 def get_phase3_k_analysis():
     return get_k_analysis()
+
+
+@router.post("/components")
+def set_pca_components(request: PCAComponentsRequest):
+    try:
+        result = apply_pca_components(request.k)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(status_code=503, detail=f"Could not save the updated PCA artifact: {exc}") from exc
+    return {
+        "k": int(result["components"]),
+        "training_samples": int(result["training_samples"]),
+        "known_test_samples": int(result["known_test_samples"]),
+        "unknown_samples": int(result["unknown_samples"]),
+    }

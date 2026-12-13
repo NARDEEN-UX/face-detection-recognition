@@ -1,5 +1,5 @@
 import { API_BASE_URL } from "./phase1Client";
-import type { Phase2Comparison, Phase2Prep, Phase2Preview, Phase2Split, Phase2SplitPreview, Phase2Summary } from "../types/phase2";
+import type { Phase2Comparison, Phase2Prep, Phase2Preview, Phase2Split, Phase2SplitApplyResult, Phase2SplitPreview, Phase2Summary } from "../types/phase2";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, init);
@@ -37,6 +37,14 @@ export function getPhase2Comparison(force = false) {
 
 export function getPhase2SplitPreview(split: Phase2Split) {
   return request<Phase2SplitPreview>("/api/v1/phase2/split-preview", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(split),
+  });
+}
+
+export function applyPhase2Split(split: Phase2Split) {
+  return request<Phase2SplitApplyResult>("/api/v1/phase2/split/apply", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(split),

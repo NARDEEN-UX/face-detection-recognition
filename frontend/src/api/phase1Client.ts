@@ -1,9 +1,7 @@
 import type {
   BenchmarkResponse,
   DatasetSummary,
-  DetectionMethod,
   DetectionResponse,
-  DetectionTuning,
   HealthResponse,
   SampleResponse,
   SubjectResponse,
@@ -36,16 +34,10 @@ export async function getSummary(): Promise<DatasetSummary> {
 
 export async function detectImage(
   file: File,
-  method: DetectionMethod,
-  options: { simulateGrayscale?: boolean; includeDebug?: boolean; tuning?: DetectionTuning } = {},
+  options: { simulateGrayscale?: boolean } = {},
 ): Promise<DetectionResponse> {
   const params = new URLSearchParams({
-    method,
     simulate_grayscale: String(options.simulateGrayscale ?? false),
-    include_debug: String(options.includeDebug ?? false),
-  });
-  Object.entries(options.tuning || {}).forEach(([key, value]) => {
-    if (value !== undefined && value !== null) params.set(key, String(value));
   });
   const form = new FormData();
   form.append("file", file);
@@ -55,12 +47,12 @@ export async function detectImage(
   });
 }
 
-export async function getSample(subject: number, imgNo: number, overlay = false, method: DetectionMethod = "haar_calibrated") {
-  return request<SampleResponse>(`/api/v1/phase1/dataset/sample/${subject}/${imgNo}?overlay=${overlay}&method=${method}`);
+export async function getSample(subject: number, imgNo: number, overlay = false) {
+  return request<SampleResponse>(`/api/v1/phase1/dataset/sample/${subject}/${imgNo}?overlay=${overlay}`);
 }
 
-export async function getSubject(subject: number, overlay = false, method: DetectionMethod = "haar_calibrated") {
-  return request<SubjectResponse>(`/api/v1/phase1/dataset/subject/${subject}?overlay=${overlay}&method=${method}&thumbnail_width=280`);
+export async function getSubject(subject: number, overlay = false) {
+  return request<SubjectResponse>(`/api/v1/phase1/dataset/subject/${subject}?overlay=${overlay}&thumbnail_width=280`);
 }
 
 export async function getBenchmark(force = false) {

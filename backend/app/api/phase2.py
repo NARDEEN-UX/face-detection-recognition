@@ -9,7 +9,7 @@ import numpy as np
 from fastapi import APIRouter, HTTPException, Request
 
 from app.config import SPLIT
-from app.core.detector import detect_haar_calibrated
+from app.core.detector import detect_auto
 from app.core.preprocess import (
     compare_preprocessing_options,
     dataset_summary,
@@ -18,6 +18,8 @@ from app.core.preprocess import (
     sample_for_preview,
     split_preview,
 )
+from app.core.pipeline_artifacts import apply_split_configuration
+from app.schemas import Phase2Split
 
 
 router = APIRouter(prefix="/api/v1/phase2", tags=["phase2"])
@@ -94,9 +96,9 @@ async def phase2_preview(request: Request):
             raise HTTPException(status_code=404, detail=str(exc)) from exc
     elif upload is not None:
         image = _decode_upload(await upload.read())
-        detected = detect_haar_calibrated(image)
+        detected = detect_auto(image)
         if detected is None:
-            raise HTTPException(status_code=400, detail="Haar calibrated detection did not find a face in the uploaded image")
+            raise HTTPException(status_code=400, detail="Auto Hybrid did not find a face in the uploaded image")
         box = detected
         metadata = {"found": True, "used_gt": False}
     else:
@@ -116,6 +118,16 @@ async def get_split_preview(request: Request):
     except ValueError:
         body = {}
     return split_preview({**SPLIT, **body})
+
+
+@router.post("/split/apply")
+def apply_split(body: Phase2Split):
+    try:
+        return apply_split_configuration(body.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(status_code=503, detail=f"Could not save the updated dataset artifacts: {exc}") from exc
 
 
 def _display_float(values: np.ndarray) -> np.ndarray:

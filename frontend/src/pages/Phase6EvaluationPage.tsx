@@ -11,22 +11,19 @@ import {
   YAxis,
 } from "recharts";
 import { evaluateModel } from "../api/phase6Client";
-import type { AppView } from "../components/Sidebar";
 import type { EvaluationResult } from "../types/phase6";
 import type { TrainedModel } from "../types/phase5";
 
 export function Phase6EvaluationPage({
   selectedModel,
-  onNavigate,
 }: {
   selectedModel: TrainedModel | null;
-  onNavigate: (view: AppView) => void;
 }) {
   const [result, setResult] = useState<EvaluationResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function loadEvaluation(modelId: string, force = false) {
+  async function loadEvaluation(modelId: string | null, force = false) {
     setLoading(true);
     setError(null);
     try {
@@ -40,14 +37,10 @@ export function Phase6EvaluationPage({
   }
 
   useEffect(() => {
-    if (!selectedModel) {
-      setResult(null);
-      return;
-    }
     let active = true;
     setLoading(true);
     setError(null);
-    evaluateModel(selectedModel.model_id)
+    evaluateModel(selectedModel?.model_id ?? null)
       .then((evaluation) => { if (active) setResult(evaluation); })
       .catch((cause: unknown) => {
         if (active) {
@@ -63,16 +56,16 @@ export function Phase6EvaluationPage({
     <div className="mx-auto max-w-[1500px] space-y-5 p-5 md:p-8">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.2em] text-rose-600 dark:text-rose-300">Phase 6 · Evaluate the selected model</p>
+          <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.2em] text-rose-600 dark:text-rose-300">Method B · Evaluate the selected recognition method</p>
           <h2 className="text-3xl font-black tracking-tight text-slate-950 dark:text-white">Evaluation & ROC</h2>
           <p className="mt-2 max-w-3xl text-sm text-slate-500 dark:text-slate-400">
             Held-out known identities measure identity classification. Separate unknown identities measure rejection; calibration identities are excluded from final evaluation.
           </p>
         </div>
-        {selectedModel && result ? (
+        {result ? (
           <button
             type="button"
-            onClick={() => void loadEvaluation(selectedModel.model_id, true)}
+            onClick={() => void loadEvaluation(selectedModel?.model_id ?? null, true)}
             disabled={loading}
             className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold text-slate-600 disabled:opacity-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
           >
@@ -82,22 +75,15 @@ export function Phase6EvaluationPage({
         ) : null}
       </header>
 
-      {!selectedModel ? (
-        <section className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center dark:border-slate-700 dark:bg-slate-900">
-          <p className="text-sm font-bold text-slate-900 dark:text-white">Train or select one model first</p>
-          <p className="mx-auto mt-2 max-w-lg text-xs leading-relaxed text-slate-500 dark:text-slate-400">Phase 6 evaluates the active saved model only. Choose a classifier and its parameters in Phase 5, then return here to inspect its plots.</p>
-          <button onClick={() => onNavigate("phase5")} className="mt-4 rounded-xl bg-violet-600 px-4 py-2.5 text-xs font-bold text-white dark:bg-violet-400 dark:text-slate-950">Open Phase 5 model studio</button>
-        </section>
-      ) : (
-        <>
+      <>
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
             <div className="min-w-0">
-              <p className="text-xs font-bold text-slate-900 dark:text-white">{selectedModel.model_label}</p>
-              <p className="mt-1 truncate font-mono text-[10px] text-slate-400">Model {selectedModel.model_id}</p>
+              <p className="text-xs font-bold text-slate-900 dark:text-white">{selectedModel?.model_label ?? "PCA + Euclidean 1-NN"}</p>
+              {selectedModel ? <p className="mt-1 truncate font-mono text-[10px] text-slate-400">Model {selectedModel.model_id}</p> : <p className="mt-1 text-[10px] text-slate-400">Using the currently saved PCA artifact</p>}
             </div>
             <div className="text-right">
               <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Acceptance threshold</p>
-              <p className="font-mono text-sm font-bold text-slate-900 dark:text-white">{result?.threshold.toFixed(4) ?? selectedModel.threshold.toFixed(4)}</p>
+              <p className="font-mono text-sm font-bold text-slate-900 dark:text-white">{result?.threshold.toFixed(4) ?? selectedModel?.threshold.toFixed(4) ?? "—"}</p>
             </div>
           </div>
 
@@ -126,7 +112,7 @@ export function Phase6EvaluationPage({
                 <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
                   <div className="mb-4">
                     <h3 className="text-sm font-bold text-slate-900 dark:text-white">Known vs unknown ROC</h3>
-                    <p className="mt-1 text-[11px] text-slate-400">AUC {result.roc.auc.toFixed(4)} · selected model’s maximum class probability</p>
+                    <p className="mt-1 text-[11px] text-slate-400">AUC {result.roc.auc.toFixed(4)} · score from the selected method</p>
                   </div>
                   <div className="h-[300px]">
                     <ResponsiveContainer width="100%" height="100%">
@@ -190,8 +176,7 @@ export function Phase6EvaluationPage({
               </p>
             </>
           ) : null}
-        </>
-      )}
+      </>
     </div>
   );
 }

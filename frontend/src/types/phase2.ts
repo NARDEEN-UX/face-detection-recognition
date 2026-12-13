@@ -74,3 +74,10 @@ export interface Phase2SplitPreview {
   role_matrix: number[][];
   role_legend: { unknown: 0; train: 1; test: 2 };
 }
+
+export interface Phase2SplitApplyResult {
+  split: Phase2Split;
+  counts: { train: number; known_test: number; unknown_test: number };
+  k: number;
+  pca_components_clamped: boolean;
+}
