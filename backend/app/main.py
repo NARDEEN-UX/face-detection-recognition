@@ -1,4 +1,4 @@
-"""FastAPI application entrypoint for Phase 1."""
+"""FastAPI application entrypoint."""
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -6,6 +6,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.phase4 import router as phase4_router
 from app.api.phase6 import router as phase6_router
 from app.api.phase1 import router as phase1_router
+from app.api.phase2 import router as phase2_router
+from app.api.phase3 import router as phase3_router
 from app.config import dataset_accessible
 
 
@@ -25,6 +27,8 @@ app.add_middleware(
 app.include_router(phase1_router)
 app.include_router(phase4_router)
 app.include_router(phase6_router)
+app.include_router(phase2_router)
+app.include_router(phase3_router)
 
 
 @app.get("/health")

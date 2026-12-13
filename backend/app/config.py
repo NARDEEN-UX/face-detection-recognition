@@ -1,4 +1,4 @@
-"""Application paths and Phase 1 constants."""
+"""Application paths and constants shared by the API phases."""
 
 from pathlib import Path
 
@@ -14,6 +14,8 @@ PHASE2_DATASET_PATH = DATASET_ROOT / "phase2_dataset.npz"
 PCA_ARTIFACT_PATH = DATASET_ROOT / "phase3_pca.npz"
 BENCHMARK_CACHE_PATH = BACKEND_DIR / "benchmark_cache.json"
 PCA_COMPONENT_COUNT = 40
+PHASE2_NPZ_PATH = PHASE2_DATASET_PATH
+PHASE3_NPZ_PATH = PCA_ARTIFACT_PATH
 
 IMAGE_WIDTH = 640
 IMAGE_HEIGHT = 480
@@ -28,7 +30,28 @@ HAAR_HEIGHT_STRETCH = 1.40
 HAAR_VERTICAL_SHIFT = -0.05
 
 MIN_IOU = 0.3
+FALLBACK_TO_GT = True
 DEFAULT_DETECTOR = "haar_calibrated"
+
+# These are the notebook's final Phase 2 controls.  The saved artifact keeps
+# the exact configuration used when it was generated; custom API requests can
+# rebuild an in-memory dataset with any of these fields overridden.
+PREP = {
+    "margin": 0.0,
+    "width": 64,
+    "height": 96,
+    "he": "global",
+    "clip": 2.0,
+    "tile": 4,
+    "blur": 0.0,
+    "mask": True,
+    "mask_scale": 1.0,
+    "norm": "zscore",
+}
+
+SPLIT = {"n_unknown": 10, "n_train": 10, "seed": 0, "mode": "random"}
+K_FINAL = PCA_COMPONENT_COUNT
+SKIP_FINAL = 0
 
 SKIN_PARAMS = {
     "cr_min": 133,

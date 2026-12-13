@@ -4,6 +4,7 @@ import { dataUriToFile, detectImage, getBenchmark, getSample, getSubject } from 
 import { BenchmarkCharts } from "../components/BenchmarkCharts";
 import { DetectionCompare, methodLabel } from "../components/DetectionCompare";
 import { GroundTruthContext } from "../context/phase1Context";
+import { useStudioInput } from "../context/studioInputContext";
 import { DropzoneUploader } from "../components/DropzoneUploader";
 import { WebcamCapture } from "../components/WebcamCapture";
 import type { BenchmarkResponse, Box, DatasetSummary, DetectionMethod, DetectionResponse, DetectionTuning, SubjectResponse } from "../types/phase1";
@@ -31,8 +32,8 @@ function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (val
 }
 
 export function Phase1DetectionPage({ summary }: { summary: DatasetSummary | null }) {
+  const { file, setFile } = useStudioInput();
   const [tab, setTab] = useState<Tab>("playground");
-  const [file, setFile] = useState<File | null>(null);
   const [method, setMethod] = useState<DetectionMethod>("haar_calibrated");
   const [simulateGrayscale, setSimulateGrayscale] = useState(false);
   const [includeDebug, setIncludeDebug] = useState(false);

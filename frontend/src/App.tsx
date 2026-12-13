@@ -5,7 +5,10 @@ import { TopBar } from "./components/TopBar";
 import { OverviewPage } from "./pages/OverviewPage";
 import { Phase1DetectionPage } from "./pages/Phase1DetectionPage";
 import { Phase4RecognitionPage } from "./pages/Phase4RecognitionPage";
+import { Phase2PreprocessingPage } from "./pages/Phase2PreprocessingPage";
+import { Phase3PcaPage } from "./pages/Phase3PcaPage";
 import { UpcomingPhasePage } from "./pages/UpcomingPhasePage";
+import { StudioInputContext } from "./context/studioInputContext";
 import type { DatasetSummary, HealthResponse } from "./types/phase1";
 
 export default function App() {
@@ -14,6 +17,7 @@ export default function App() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [summary, setSummary] = useState<DatasetSummary | null>(null);
   const [latency, setLatency] = useState<number | null>(null);
+  const [studioFile, setStudioFile] = useState<File | null>(null);
 
   async function refreshConnection() {
     const started = performance.now();
@@ -31,6 +35,16 @@ export default function App() {
     localStorage.setItem("cv-studio-theme", dark ? "dark" : "light");
   }, [dark]);
 
-  const page = view === "overview" ? <OverviewPage summary={summary} onNavigate={setView} /> : view === "phase1" ? <Phase1DetectionPage summary={summary} /> : view === "phase4" ? <Phase4RecognitionPage /> : <UpcomingPhasePage view={view} onNavigate={setView} />;
-  return <div className="min-h-screen bg-slate-50 text-slate-950 transition-colors dark:bg-canvas dark:text-white"><div className="flex min-h-screen"><Sidebar view={view} onNavigate={setView} /><div className="min-w-0 flex-1"><TopBar view={view} health={health} summary={summary} latency={latency} dark={dark} onToggleTheme={() => setDark((value) => !value)} onRetry={() => void refreshConnection()} /><div className="border-b border-slate-200 bg-white px-5 py-3 dark:border-slate-800 dark:bg-slate-950 lg:hidden"><select value={view} onChange={(event) => setView(event.target.value as AppView)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"><option value="overview">Overview</option><option value="phase1">Phase 1 · Face Detection</option><option value="phase2">Phase 2 · Preprocessing & Split</option><option value="phase3">Phase 3 · PCA / Eigenfaces</option><option value="phase4">Phase 4 · Euclidean</option><option value="phase6">Phase 6 · Evaluation & ROC</option></select></div><main>{page}</main></div></div></div>;
+  const page = view === "overview"
+    ? <OverviewPage summary={summary} onNavigate={setView} />
+    : view === "phase1"
+      ? <Phase1DetectionPage summary={summary} />
+      : view === "phase2"
+        ? <Phase2PreprocessingPage />
+        : view === "phase3"
+          ? <Phase3PcaPage />
+          : view === "phase4"
+            ? <Phase4RecognitionPage />
+            : <UpcomingPhasePage view={view} onNavigate={setView} />;
+  return <StudioInputContext.Provider value={{ file: studioFile, setFile: setStudioFile }}><div className="min-h-screen bg-slate-50 text-slate-950 transition-colors dark:bg-canvas dark:text-white"><div className="flex min-h-screen"><Sidebar view={view} onNavigate={setView} /><div className="min-w-0 flex-1"><TopBar view={view} health={health} summary={summary} latency={latency} dark={dark} onToggleTheme={() => setDark((value) => !value)} onRetry={() => void refreshConnection()} /><div className="border-b border-slate-200 bg-white px-5 py-3 dark:border-slate-800 dark:bg-slate-950 lg:hidden"><select value={view} onChange={(event) => setView(event.target.value as AppView)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"><option value="overview">Overview</option><option value="phase1">Phase 1 · Face Detection</option><option value="phase2">Phase 2 · Preprocessing & Split</option><option value="phase3">Phase 3 · PCA / Eigenfaces</option><option value="phase4">Phase 4 · Euclidean</option><option value="phase6">Phase 6 · Evaluation & ROC</option></select></div><main>{page}</main></div></div></div></StudioInputContext.Provider>;
 }
