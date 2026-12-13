@@ -10,8 +10,10 @@ DATASET_ROOT = (REPO_ROOT / "face_detection_dataset").resolve()
 LABEL_DIR = DATASET_ROOT / "labels"
 FULL_IMAGE_DIR = DATASET_ROOT / "gt_db"
 CROP_IMAGE_DIR = DATASET_ROOT / "cropped_faces"
-BENCHMARK_CACHE_PATH = BACKEND_DIR / "benchmark_cache.json"
+PHASE2_DATASET_PATH = DATASET_ROOT / "phase2_dataset.npz"
 PCA_ARTIFACT_PATH = DATASET_ROOT / "phase3_pca.npz"
+BENCHMARK_CACHE_PATH = BACKEND_DIR / "benchmark_cache.json"
+PCA_COMPONENT_COUNT = 40
 
 IMAGE_WIDTH = 640
 IMAGE_HEIGHT = 480
