@@ -532,3 +532,24 @@ def list_saved_models(models_dir: Path | None = None) -> list[dict[str, Any]]:
         saved_models.append(metadata)
     saved_models.sort(key=lambda model: model["generated_at"], reverse=True)
     return saved_models
+
+
+def delete_saved_model(model_id: str, models_dir: Path | None = None) -> None:
+    """Remove a saved classifier and its metadata."""
+
+    directory = AI_MODELS_DIR if models_dir is None else models_dir
+    model_path = _model_path(model_id, directory)
+    metadata_path = _metadata_path(model_id, directory)
+
+    with _TRAINING_LOCK:
+        if not model_path.exists() and not metadata_path.exists():
+            raise FileNotFoundError(f"Saved model '{model_id}' was not found")
+        if model_path.exists() and not model_path.is_file():
+            raise ValueError(f"Saved model artifact '{model_path.name}' is not a file")
+        if metadata_path.exists() and not metadata_path.is_file():
+            raise ValueError(f"Saved model metadata '{metadata_path.name}' is not a file")
+
+        if metadata_path.is_file():
+            metadata_path.unlink()
+        if model_path.is_file():
+            model_path.unlink()

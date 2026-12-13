@@ -9,6 +9,13 @@ export function getSavedModels(): Promise<{ models: TrainedModel[] }> {
   return request<{ models: TrainedModel[] }>("/api/v1/phase5/models");
 }
 
+export function deleteSavedModel(modelId: string): Promise<{ deleted: boolean; model_id: string }> {
+  return request<{ deleted: boolean; model_id: string }>(
+    `/api/v1/phase5/models/${encodeURIComponent(modelId)}`,
+    { method: "DELETE" },
+  );
+}
+
 export function trainModel(
   modelType: ModelType,
   parameters: ModelParameters,

@@ -163,6 +163,7 @@ Routes:
 
 - `GET /api/v1/phase5/options`
 - `GET /api/v1/phase5/models`
+- `DELETE /api/v1/phase5/models/{model_id}`
 - `POST /api/v1/phase5/train`
 
 Example request:
@@ -180,6 +181,8 @@ scikit-learn version match. Otherwise it trains, calibrates an unknown-face
 threshold using out-of-fold known samples plus the calibration unknown
 identities, and atomically saves the result. Set `"force": true` to retrain an
 exact match. The returned `model_id` identifies the selected artifact.
+Saved models can be permanently removed from the Live Training tab or through
+the delete route; deleting a model removes both its artifact and metadata.
 
 ### Phase 6 evaluation and Phase 4 recognition
 

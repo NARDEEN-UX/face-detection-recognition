@@ -182,6 +182,19 @@ def test_phase5_train_phase6_evaluate_and_phase4_predict_share_saved_model(
         assert prediction.json()["model_id"] == model["model_id"]
         assert prediction.json()["score"] >= 0
 
+        deleted = client.delete(f"/api/v1/phase5/models/{model['model_id']}")
+        assert deleted.status_code == 200
+        assert deleted.json() == {"deleted": True, "model_id": model["model_id"]}
+        assert client.get("/api/v1/phase5/models").json()["models"] == []
+        assert client.delete(f"/api/v1/phase5/models/{model['model_id']}").status_code == 404
+        assert client.post(
+            "/api/v1/phase4/predict",
+            json={
+                "model_id": model["model_id"],
+                "projection": recognition_data.train[0].tolist(),
+            },
+        ).status_code == 404
+
         invalid = client.post(
             "/api/v1/phase5/train",
             json={"model_type": "unknown", "parameters": {}},

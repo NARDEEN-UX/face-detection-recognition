@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from app.core.model_registry import (
     MODEL_DEFAULTS,
     MODEL_LABELS,
+    delete_saved_model,
     list_saved_models,
     train_or_load_model,
 )
@@ -54,6 +55,19 @@ def get_saved_models() -> dict[str, Any]:
         return {"models": list_saved_models()}
     except (OSError, ValueError) as exc:
         raise HTTPException(status_code=503, detail=f"Saved models unavailable: {exc}") from exc
+
+
+@router.delete("/models/{model_id}")
+def remove_saved_model(model_id: str) -> dict[str, Any]:
+    try:
+        delete_saved_model(model_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(status_code=503, detail=f"Could not delete saved model: {exc}") from exc
+    return {"deleted": True, "model_id": model_id}
 
 
 @router.post("/train")

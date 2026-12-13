@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertCircle, CheckCircle2, Database, LoaderCircle, Play, RotateCcw } from "lucide-react";
-import { getModelOptions, getSavedModels, trainModel } from "../api/phase5Client";
+import { AlertCircle, CheckCircle2, Database, LoaderCircle, Play, RotateCcw, Trash2 } from "lucide-react";
+import { deleteSavedModel, getModelOptions, getSavedModels, trainModel } from "../api/phase5Client";
 import type { ModelOptions, ModelParameters, ModelType, TrainedModel } from "../types/phase5";
 
 type ParameterField = {
@@ -82,6 +82,7 @@ export function Phase5ModelPage({
   const [parameters, setParameters] = useState<ModelParameters>({});
   const [force, setForce] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [deletingModelId, setDeletingModelId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [savedModelsError, setSavedModelsError] = useState<string | null>(null);
@@ -162,6 +163,23 @@ export function Phase5ModelPage({
     }
   }
 
+  async function removeModel(model: TrainedModel) {
+    if (!window.confirm(`Delete ${model.model_label} and its saved configuration? This cannot be undone.`)) return;
+    setDeletingModelId(model.model_id);
+    setError(null);
+    setNotice(null);
+    try {
+      await deleteSavedModel(model.model_id);
+      setSavedModels((current) => current.filter((saved) => saved.model_id !== model.model_id));
+      if (selectedModel?.model_id === model.model_id) onSelectModel(null);
+      setNotice(`${model.model_label} was deleted.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : `Could not delete ${model.model_label}.`);
+    } finally {
+      setDeletingModelId(null);
+    }
+  }
+
   const fields = parameterFields[modelType];
 
   return (
@@ -226,7 +244,7 @@ export function Phase5ModelPage({
           <button
             type="button"
             onClick={() => void submitTraining()}
-            disabled={busy || loading || !currentOption}
+            disabled={busy || loading || !currentOption || deletingModelId !== null}
             className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-violet-400 dark:text-slate-950"
           >
             {busy ? <LoaderCircle size={16} className="animate-spin" /> : <Play size={15} fill="currentColor" />}
@@ -243,11 +261,22 @@ export function Phase5ModelPage({
             {savedModels.length ? (
               <div className="max-h-72 space-y-2 overflow-auto">
                 {savedModels.map((model) => (
-                  <div key={model.model_id} className="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+                  <div key={model.model_id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
                     <div className="min-w-0">
                       <p className="truncate text-xs font-bold text-slate-800 dark:text-white">{model.model_label}</p>
                       <p className="truncate font-mono text-[9px] text-slate-400">{JSON.stringify(model.parameters)}</p>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => void removeModel(model)}
+                      disabled={busy || deletingModelId !== null}
+                      aria-label={`Delete ${model.model_label}`}
+                      title={`Delete ${model.model_label}`}
+                      className="flex shrink-0 items-center gap-1.5 rounded-lg border border-rose-200 px-2.5 py-1.5 text-[10px] font-bold text-rose-700 disabled:opacity-50 dark:border-rose-400/20 dark:text-rose-300"
+                    >
+                      {deletingModelId === model.model_id ? <LoaderCircle size={12} className="animate-spin" /> : <Trash2 size={12} />}
+                      Delete
+                    </button>
                   </div>
                 ))}
               </div>
