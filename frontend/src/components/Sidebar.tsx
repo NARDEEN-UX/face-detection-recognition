@@ -5,7 +5,6 @@ import {
   ChevronRight,
   GitCompareArrows,
   LayoutDashboard,
-  SlidersHorizontal as ModelSliders,
   ScanFace,
   SlidersHorizontal,
 } from "lucide-react";
@@ -28,8 +27,8 @@ const items: NavItem[] = [
   { id: "phase2", label: "Preprocessing & Split", sublabel: "Normalize · partition", icon: SlidersHorizontal, status: "live" },
   { id: "phase3", label: "PCA / Eigenfaces", sublabel: "Find the face space", icon: Brain, status: "live" },
   { id: "phase4", label: "Method A · Euclidean", sublabel: "Nearest-neighbor baseline", icon: GitCompareArrows, status: "live" },
-  { id: "phase5", label: "Method B · Classifiers", sublabel: "Train · save · recognize", icon: ModelSliders, status: "live" },
-  { id: "phase6", label: "Evaluation & ROC", sublabel: "Evaluate selected model", icon: ChartNoAxesCombined, status: "live" },
+  { id: "phase5", label: "Method B · SVM", sublabel: "Placeholder only", icon: GitCompareArrows, status: "planned" },
+  { id: "phase6", label: "Evaluation & ROC", sublabel: "Evaluate Euclidean 1-NN", icon: ChartNoAxesCombined, status: "live" },
 ];
 
 export function Sidebar({ view, onNavigate }: { view: AppView; onNavigate: (view: AppView) => void }) {
@@ -77,7 +76,7 @@ export function Sidebar({ view, onNavigate }: { view: AppView; onNavigate: (view
           <BarChart3 size={16} />
           <span className="text-xs font-bold">Pipeline signal</span>
         </div>
-        <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">Train a Phase 5 model, evaluate it, then use that same saved model for recognition.</p>
+        <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">Run Euclidean 1-NN recognition and evaluate its closed-set and open-set metrics.</p>
       </div>
     </aside>
   );

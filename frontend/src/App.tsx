@@ -7,21 +7,10 @@ import { Phase1DetectionPage } from "./pages/Phase1DetectionPage";
 import { Phase4RecognitionPage } from "./pages/Phase4RecognitionPage";
 import { Phase2PreprocessingPage } from "./pages/Phase2PreprocessingPage";
 import { Phase3PcaPage } from "./pages/Phase3PcaPage";
-import { Phase5ModelPage } from "./pages/Phase5ModelPage";
 import { Phase6EvaluationPage } from "./pages/Phase6EvaluationPage";
 import { UpcomingPhasePage } from "./pages/UpcomingPhasePage";
 import { StudioInputContext } from "./context/studioInputContext";
 import type { DatasetSummary, HealthResponse } from "./types/phase1";
-import type { TrainedModel } from "./types/phase5";
-
-function readSelectedModel(): TrainedModel | null {
-  try {
-    const saved = localStorage.getItem("cv-studio-selected-model");
-    return saved ? JSON.parse(saved) as TrainedModel : null;
-  } catch {
-    return null;
-  }
-}
 
 export default function App() {
   const [view, setView] = useState<AppView>("overview");
@@ -30,7 +19,6 @@ export default function App() {
   const [summary, setSummary] = useState<DatasetSummary | null>(null);
   const [latency, setLatency] = useState<number | null>(null);
   const [studioFile, setStudioFile] = useState<File | null>(null);
-  const [selectedModel, setSelectedModel] = useState<TrainedModel | null>(readSelectedModel);
 
   async function refreshConnection() {
     const started = performance.now();
@@ -47,10 +35,6 @@ export default function App() {
     document.documentElement.style.colorScheme = dark ? "dark" : "light";
     localStorage.setItem("cv-studio-theme", dark ? "dark" : "light");
   }, [dark]);
-  useEffect(() => {
-    if (selectedModel) localStorage.setItem("cv-studio-selected-model", JSON.stringify(selectedModel));
-    else localStorage.removeItem("cv-studio-selected-model");
-  }, [selectedModel]);
 
   const page = view === "overview"
     ? <OverviewPage summary={summary} onNavigate={setView} />
@@ -61,11 +45,11 @@ export default function App() {
         : view === "phase3"
           ? <Phase3PcaPage />
           : view === "phase4"
-              ? <Phase4RecognitionPage selectedModel={selectedModel} />
-              : view === "phase5"
-                ? <Phase5ModelPage selectedModel={selectedModel} onSelectModel={setSelectedModel} onNavigate={setView} />
-                : view === "phase6"
-                  ? <Phase6EvaluationPage selectedModel={selectedModel} onNavigate={setView} />
-                  : <UpcomingPhasePage view={view} onNavigate={setView} />;
-  return <StudioInputContext.Provider value={{ file: studioFile, setFile: setStudioFile }}><div className="min-h-screen bg-slate-50 text-slate-950 transition-colors dark:bg-canvas dark:text-white"><div className="flex min-h-screen"><Sidebar view={view} onNavigate={setView} /><div className="min-w-0 flex-1"><TopBar view={view} health={health} summary={summary} latency={latency} dark={dark} onToggleTheme={() => setDark((value) => !value)} onRetry={() => void refreshConnection()} /><div className="border-b border-slate-200 bg-white px-5 py-3 dark:border-slate-800 dark:bg-slate-950 lg:hidden"><select value={view} onChange={(event) => setView(event.target.value as AppView)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"><option value="overview">Overview</option><option value="phase1">Phase 1 · Face Detection</option><option value="phase2">Phase 2 · Preprocessing & Split</option><option value="phase3">Phase 3 · PCA / Eigenfaces</option><option value="phase4">Phase 4 · Euclidean</option><option value="phase5">Phase 5 · Train classifiers</option><option value="phase6">Phase 6 · Evaluation & ROC</option></select></div><main>{page}</main></div></div></div></StudioInputContext.Provider>;
+            ? <Phase4RecognitionPage />
+            : view === "phase5"
+              ? <UpcomingPhasePage view={view} onNavigate={setView} />
+              : view === "phase6"
+                ? <Phase6EvaluationPage />
+                : <UpcomingPhasePage view={view} onNavigate={setView} />;
+  return <StudioInputContext.Provider value={{ file: studioFile, setFile: setStudioFile }}><div className="min-h-screen bg-slate-50 text-slate-950 transition-colors dark:bg-canvas dark:text-white"><div className="flex min-h-screen"><Sidebar view={view} onNavigate={setView} /><div className="min-w-0 flex-1"><TopBar view={view} health={health} summary={summary} latency={latency} dark={dark} onToggleTheme={() => setDark((value) => !value)} onRetry={() => void refreshConnection()} /><div className="border-b border-slate-200 bg-white px-5 py-3 dark:border-slate-800 dark:bg-slate-950 lg:hidden"><select value={view} onChange={(event) => setView(event.target.value as AppView)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"><option value="overview">Overview</option><option value="phase1">Phase 1 · Face Detection</option><option value="phase2">Phase 2 · Preprocessing & Split</option><option value="phase3">Phase 3 · PCA / Eigenfaces</option><option value="phase4">Phase 4 · Euclidean</option>  <option value="phase5">Phase 5 · SVM placeholder</option><option value="phase6">Phase 6 · Evaluation & ROC</option></select></div><main>{page}</main></div></div></div></StudioInputContext.Provider>;
 }

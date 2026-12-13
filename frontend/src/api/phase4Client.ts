@@ -9,15 +9,10 @@ export function getThresholdOptions(): Promise<ThresholdOptions> {
   return request<ThresholdOptions>("/api/v1/phase4/threshold-options");
 }
 
-export function recognizeImage(
-  file: File,
-  threshold: number,
-  modelId?: string,
-): Promise<ImageRecognitionResponse> {
+export function recognizeImage(file: File, threshold: number): Promise<ImageRecognitionResponse> {
   const form = new FormData();
   form.append("file", file);
   const params = new URLSearchParams({ threshold: String(threshold) });
-  if (modelId) params.set("model_id", modelId);
   return request<ImageRecognitionResponse>(`/api/v1/phase4/recognize-image?${params.toString()}`, {
     method: "POST",
     body: form,

@@ -10,111 +10,90 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { evaluateModel } from "../api/phase6Client";
-import type { AppView } from "../components/Sidebar";
+import { evaluateEuclidean } from "../api/phase6Client";
 import type { EvaluationResult } from "../types/phase6";
-import type { TrainedModel } from "../types/phase5";
 
-export function Phase6EvaluationPage({
-  selectedModel,
-  onNavigate,
-}: {
-  selectedModel: TrainedModel | null;
-  onNavigate: (view: AppView) => void;
-}) {
+export function Phase6EvaluationPage() {
   const [result, setResult] = useState<EvaluationResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function loadEvaluation(modelId: string, force = false) {
+  async function loadEvaluation(force = false) {
     setLoading(true);
     setError(null);
     try {
-      setResult(await evaluateModel(modelId, force));
+      setResult(await evaluateEuclidean(force));
     } catch (cause) {
       setResult(null);
-      setError(cause instanceof Error ? cause.message : "Could not evaluate the selected model.");
+      setError(cause instanceof Error ? cause.message : "Could not evaluate Euclidean recognition.");
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
-    if (!selectedModel) {
-      setResult(null);
-      return;
-    }
     let active = true;
     setLoading(true);
     setError(null);
-    evaluateModel(selectedModel.model_id)
+    evaluateEuclidean()
       .then((evaluation) => { if (active) setResult(evaluation); })
       .catch((cause: unknown) => {
         if (active) {
           setResult(null);
-          setError(cause instanceof Error ? cause.message : "Could not evaluate the selected model.");
+          setError(cause instanceof Error ? cause.message : "Could not evaluate Euclidean recognition.");
         }
       })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [selectedModel?.model_id]);
+  }, []);
 
   return (
     <div className="mx-auto max-w-[1500px] space-y-5 p-5 md:p-8">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.2em] text-rose-600 dark:text-rose-300">Phase 6 · Evaluate the selected model</p>
+          <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.2em] text-rose-600 dark:text-rose-300">Phase 6 · Euclidean evaluation</p>
           <h2 className="text-3xl font-black tracking-tight text-slate-950 dark:text-white">Evaluation & ROC</h2>
           <p className="mt-2 max-w-3xl text-sm text-slate-500 dark:text-slate-400">
             Held-out known identities measure identity classification. Separate unknown identities measure rejection; calibration identities are excluded from final evaluation.
           </p>
         </div>
-        {selectedModel && result ? (
-          <button
-            type="button"
-            onClick={() => void loadEvaluation(selectedModel.model_id, true)}
-            disabled={loading}
-            className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold text-slate-600 disabled:opacity-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
-          >
-            {loading ? <LoaderCircle size={14} className="animate-spin" /> : <RefreshCw size={14} />}
-            Refresh evaluation
-          </button>
-        ) : null}
+        <button
+          type="button"
+          onClick={() => void loadEvaluation(true)}
+          disabled={loading}
+          className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold text-slate-600 disabled:opacity-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
+        >
+          {loading ? <LoaderCircle size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+          Refresh evaluation
+        </button>
       </header>
 
-      {!selectedModel ? (
-        <section className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center dark:border-slate-700 dark:bg-slate-900">
-          <p className="text-sm font-bold text-slate-900 dark:text-white">Train or select one model first</p>
-          <p className="mx-auto mt-2 max-w-lg text-xs leading-relaxed text-slate-500 dark:text-slate-400">Phase 6 evaluates the active saved model only. Choose a classifier and its parameters in Phase 5, then return here to inspect its plots.</p>
-          <button onClick={() => onNavigate("phase5")} className="mt-4 rounded-xl bg-violet-600 px-4 py-2.5 text-xs font-bold text-white dark:bg-violet-400 dark:text-slate-950">Open Phase 5 model studio</button>
-        </section>
-      ) : (
-        <>
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-slate-900 dark:text-white">{selectedModel.model_label}</p>
-              <p className="mt-1 truncate font-mono text-[10px] text-slate-400">Model {selectedModel.model_id}</p>
-            </div>
-            <div className="text-right">
-              <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Acceptance threshold</p>
-              <p className="font-mono text-sm font-bold text-slate-900 dark:text-white">{result?.threshold.toFixed(4) ?? selectedModel.threshold.toFixed(4)}</p>
-            </div>
+      <>
+        {error ? (
+          <div role="alert" className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700 dark:border-rose-400/20 dark:bg-rose-400/5 dark:text-rose-300">
+            <AlertCircle size={15} />{error}
           </div>
+        ) : null}
 
-          {error ? (
-            <div role="alert" className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700 dark:border-rose-400/20 dark:bg-rose-400/5 dark:text-rose-300">
-              <AlertCircle size={15} />{error}
-            </div>
-          ) : null}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-slate-900 dark:text-white">Euclidean 1-NN</p>
+            <p className="mt-1 text-[10px] text-slate-400">Phase 4 recognition baseline</p>
+          </div>
+          <div className="text-right">
+            <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Acceptance threshold</p>
+            <p className="font-mono text-sm font-bold text-slate-900 dark:text-white">{result?.threshold.toFixed(4) ?? "—"}</p>
+          </div>
+        </div>
 
-          {loading && !result ? (
-            <div className="grid min-h-64 place-items-center rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-500"><LoaderCircle size={16} className="animate-spin" /> Evaluating held-out faces…</div>
-            </div>
-          ) : null}
+        {loading && !result ? (
+          <div className="grid min-h-64 place-items-center rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-center gap-2 text-xs font-semibold text-slate-500"><LoaderCircle size={16} className="animate-spin" /> Evaluating held-out faces…</div>
+          </div>
+        ) : null}
 
-          {result ? (
-            <>
+        {result ? (
+          <>
               <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 <Metric label="Closed-set accuracy" value={percent(result.closed_set.accuracy)} detail={`${result.closed_set.correct} / ${result.closed_set.samples} known faces`} />
                 <Metric label="Open-set accuracy" value={percent(result.open_set.accuracy)} detail={`${result.sample_counts.known_test + result.sample_counts.unknown_evaluation} known / unknown faces`} />
@@ -126,7 +105,7 @@ export function Phase6EvaluationPage({
                 <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
                   <div className="mb-4">
                     <h3 className="text-sm font-bold text-slate-900 dark:text-white">Known vs unknown ROC</h3>
-                    <p className="mt-1 text-[11px] text-slate-400">AUC {result.roc.auc.toFixed(4)} · selected model’s maximum class probability</p>
+                    <p className="mt-1 text-[11px] text-slate-400">AUC {result.roc.auc.toFixed(4)} · negative minimum distance (higher means more likely known)</p>
                   </div>
                   <div className="h-[300px]">
                     <ResponsiveContainer width="100%" height="100%">
@@ -169,7 +148,7 @@ export function Phase6EvaluationPage({
                 </div>
                 <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white">Misclassified and rejected faces</h3>
-                  <p className="mb-3 mt-1 text-[11px] text-slate-400">{result.errors.length} error cases · confidence-ranked</p>
+                  <p className="mb-3 mt-1 text-[11px] text-slate-400">{result.errors.length} error cases · grouped by type and sorted by distance</p>
                   <div className="max-h-[500px] space-y-2 overflow-auto">
                     {result.errors.length ? result.errors.slice(0, 40).map((item) => (
                       <div key={`${item.partition}-${item.sample_index}`} className="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
@@ -178,7 +157,7 @@ export function Phase6EvaluationPage({
                           <span className="font-mono text-[9px] text-slate-400">{item.partition} · #{item.sample_index}</span>
                         </div>
                         <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-300">Actual {item.true_label} · nearest {item.nearest_label}</p>
-                        <p className="mt-1 font-mono text-[10px] text-slate-400">Confidence {item.confidence?.toFixed(3) ?? "—"}</p>
+                        <p className="mt-1 font-mono text-[10px] text-slate-400">Minimum distance {item.minimum_distance?.toFixed(3) ?? "—"}</p>
                       </div>
                     )) : <p className="rounded-xl bg-lime-50 p-4 text-xs text-lime-700 dark:bg-lime-400/5 dark:text-lime-300">No evaluation errors at this threshold.</p>}
                   </div>
@@ -188,10 +167,9 @@ export function Phase6EvaluationPage({
               <p className="text-[10px] leading-relaxed text-slate-400">
                 Threshold calibrated with out-of-fold known training scores and {result.sample_counts.unknown_calibration} unknown calibration faces (Youden’s J {result.calibration.youden_j.toFixed(3)}). Final open-set evaluation uses {result.sample_counts.unknown_evaluation} unknown faces from held-out identities.
               </p>
-            </>
-          ) : null}
-        </>
-      )}
+          </>
+        ) : null}
+      </>
     </div>
   );
 }

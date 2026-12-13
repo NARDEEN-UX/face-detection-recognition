@@ -5,12 +5,10 @@
 Implement:
 
 - **Phase 4 - Method A (Euclidean nearest-neighbor recognition)**.
-- **Phase 5 - Method B (selectable classifier training)**.
-- **Phase 6 - Evaluation and ROC for the selected method**.
+- **Phase 5 - SVM placeholder only; classifier training is out of scope**.
+- **Phase 6 - Evaluation and ROC for Euclidean 1-NN**.
 
-The result supports Euclidean recognition and one selected saved classifier at a time. Classifiers include SVM, Logistic Regression, KNN, LDA, Random Forest, and Extra Trees, with unknown rejection and measurable evaluation through accuracy, confusion matrices, ROC curves, AUC, and error cases.
-
-Classifier artifacts are stored under the repository-root `AI_models/` directory, which is ignored by Git. Exact configurations are reused only when their normalized parameters, training/calibration data, pipeline version, and scikit-learn version match. The selected model is evaluated in Phase 6 and can then be used by Phase 4 recognition. Model comparison is not part of this workflow.
+The active website workflow uses Euclidean 1-NN for recognition and evaluation. Phase 5 remains a clearly labeled SVM placeholder and does not train, select, or load a classifier. Classifier backend routes already present in the merged code are retained but are not part of this UI scope.
 
 ## 2. Current Architecture
 
@@ -22,7 +20,8 @@ Classifier artifacts are stored under the repository-root `AI_models/` directory
 - Haar, YCrCb skin segmentation, and benchmark logic are in `backend/app/core/detector.py`.
 - API responses are described in `backend/app/schemas.py`.
 - The React workspace uses `frontend/src/App.tsx`, `frontend/src/api/phase1Client.ts`, and pages/components under `frontend/src/pages` and `frontend/src/components`.
-- Phase 4 provides the Euclidean baseline; Phase 5 classifiers use the same saved PCA projections.
+- Phase 4 provides Euclidean 1-NN recognition; Phase 6 evaluates the same method.
+- Phase 5 is a planned SVM placeholder and is not connected to recognition or evaluation.
 
 ### Dataset and downstream artifacts
 
@@ -62,7 +61,7 @@ The PCA artifact expects 6144-dimensional, preprocessed grayscale vectors. The l
 4. Convert to grayscale.
 5. Apply the saved preprocessing/equalization settings.
 6. Project with `mean` and `components` from `phase3_pca.npz`.
-7. Pass the resulting 40-coefficient vector to the classifier.
+7. Pass the resulting 40-coefficient vector to Euclidean 1-NN.
 
 The preprocessing settings are loaded from the PCA artifact metadata rather than duplicated as API defaults. The route returns a distinct `no_face` result when calibrated Haar detection does not find a face.
 
@@ -121,7 +120,7 @@ known/unknown score for ROC
 actual identity / known-unknown status
 ```
 
-The Phase 6 evaluator consumes Euclidean or selected-classifier predictions and reports:
+The Phase 6 evaluator consumes Euclidean predictions and reports:
 
 - known-versus-known closed-set accuracy
 - known-versus-known confusion matrix
@@ -176,7 +175,7 @@ Add routes under `/api/v1/phase4`:
 - `POST /recognize-image`
 - `GET /evaluation`
 
-The `predict` route accepts a 40-element projection in JSON for deterministic testing. The `recognize-image` route accepts an image upload, uses calibrated Haar detection, applies the saved Phase 2 preprocessing, and projects with the Phase 3 PCA model. Without a model ID it runs Euclidean 1-NN; with a saved Phase 5 model ID it runs that classifier. Images larger than 10 MB are rejected, invalid image data returns a client error, and a missing face is reported explicitly without attempting classification.
+The `predict` route accepts a 40-element projection in JSON for deterministic testing. The `recognize-image` route accepts an image upload, uses calibrated Haar detection, applies the saved Phase 2 preprocessing, and projects with the Phase 3 PCA model. The active frontend omits `model_id`, so image recognition uses Euclidean 1-NN. Classifier-capable backend options from the merged classifier work are outside this scope. Images larger than 10 MB are rejected, invalid image data returns a client error, and a missing face is reported explicitly without attempting classification.
 
 ### 4.5 Add focused backend tests
 
@@ -191,26 +190,16 @@ Use existing pytest patterns:
 - verify no-face, invalid-image, and oversized-upload outcomes
 - verify known test accuracy and unknown rejection are measurable
 
-## 5. Phase 5 Tasks
+## 5. Phase 5 Placeholder
 
-### 5.1 Train and persist one selected classifier
-
-- Support SVM, Logistic Regression, KNN, LDA, Random Forest, and Extra Trees using the 40-dimensional PCA projections.
-- Expose validated model-specific parameters through the API and UI.
-- Build a stable model ID from model type, normalized parameters, training/calibration data fingerprint, pipeline version, and scikit-learn version.
-- Reuse an exact saved artifact from `AI_models/`; otherwise train, calibrate, and atomically save it. Support explicit forced retraining.
-- Return the model ID, effective parameters, calibrated threshold, calibration metrics, and whether the artifact was reused.
-
-### 5.2 Calibrate unknown rejection
-
-- Use stratified out-of-fold predictions for known training samples and the reserved unknown calibration identities.
-- Use maximum class probability as the classifier known-face score, with higher scores indicating stronger known matches.
-- Optimize Youden's J and reserve the other unknown identities for final evaluation.
-- Use the same persisted classifier and calibrated threshold for Phase 6 evaluation and Phase 4 image/projection recognition.
+- Keep a Phase 5 navigation item so the project roadmap remains visible.
+- Show an explicit "SVM classifier placeholder" page with no training controls or model-selection actions.
+- Do not connect Phase 5 to Phase 4 recognition or Phase 6 evaluation.
+- Any future SVM work requires a separately approved scope and plan.
 
 ## 6. Phase 6 Tasks
 
-### 5.1 Implement metrics
+### 6.1 Implement metrics
 
 Add pure NumPy or existing-library metric functions for:
 
@@ -231,16 +220,15 @@ Phase 6 should report two views:
 1. Closed-set recognition among known identities.
 2. Open-set known-versus-unknown classification.
 
-### 5.2 Generate ROC data
+### 6.2 Generate ROC data
 
-The known-face score must be derived consistently:
+The known-face score is derived from Euclidean distance:
 
-- Euclidean: lower distance means more likely known, so use `-minimum_distance`.
-- Classifiers: use the maximum class probability.
+- Lower Euclidean distance means more likely known, so use `-minimum_distance`.
 
 Label positives as known and negatives as unknown. Sweep all unique scores and calculate TPR/FPR. Add the AUC value to the response.
 
-### 5.3 Generate confusion matrices
+### 6.3 Generate confusion matrices
 
 Use a known-class confusion matrix for closed-set classification, with class labels taken from the artifact rather than assuming a fixed number of identities.
 
@@ -253,18 +241,18 @@ Columns: predicted known / predicted unknown
 
 Include unknown samples in their own gallery; do not reuse a known label.
 
-### 5.4 Cache evaluation results
+### 6.4 Cache evaluation results
 
 Cache:
 
-- selected-method evaluation payload
+- Euclidean evaluation payload
 - selected threshold
-- generated model metadata
+- generation metadata
 - generation timestamp
 
 Follow the existing benchmark cache behavior, but add explicit invalidation or `force=true` support.
 
-### 5.5 Expose API routes
+### 6.5 Expose API routes
 
 Add routes under `/api/v1/phase6`:
 
@@ -276,7 +264,7 @@ Add routes under `/api/v1/phase6`:
 
 All routes should return JSON data, not image files only.
 
-### 5.6 Add evaluation tests
+### 6.6 Add evaluation tests
 
 - test perfect predictions produce accuracy 1.0
 - test perfect ROC produces AUC 1.0
@@ -289,11 +277,10 @@ All routes should return JSON data, not image files only.
 **Frontend work starts only after all backend acceptance criteria pass.** At that point:
 
 - Expose the Phase 4 threshold, nearest identity, score/distance, and accept/reject result.
-- Add Phase 5 model selection, parameters, training/cache status, and saved-model selection.
-- Show the selected model's metrics, confusion matrices, ROC/AUC, and error cases in Phase 6.
-- Preserve the selected model ID between Phase 5 training, Phase 6 evaluation, and Phase 4 recognition.
+- Keep Phase 5 as a planned SVM placeholder with no active model controls.
+- Show Euclidean 1-NN metrics, confusion matrices, ROC/AUC, and error cases in Phase 6.
 - Add frontend types and API client methods for the finalized backend schemas.
-- Do not add side-by-side model comparison; only evaluate the explicitly selected model.
+- Do not send classifier model IDs from the active Phase 4/6 UI.
 
 ## 8. Suggested File Layout
 
@@ -301,12 +288,10 @@ All routes should return JSON data, not image files only.
 backend/app/core/
   recognition_data.py
   euclidean.py
-  model_registry.py
   evaluation.py
 
 backend/app/api/
   phase4.py
-  phase5.py
   phase6.py
 
 backend/tests/
@@ -326,18 +311,17 @@ frontend/src/types/                 # Recognition API types, after backend is co
 2. Implement Euclidean batch prediction and 1-NN matching.
 3. Define a leakage-safe threshold calibration protocol and select/freeze the default threshold.
 4. Add Phase 4 API routes and response models.
-5. Add Phase 5 model training, calibration, persistence, and exact-configuration reuse.
-6. Implement and unit-test the metrics, confusion matrices, and ROC/AUC calculations.
-7. Add Phase 6 routes and end-to-end tests for Euclidean and selected classifiers.
-8. Run the complete backend test suite and smoke-test all new endpoints.
-9. Document model persistence, data splits, calibration, and measured results.
+5. Implement and unit-test the metrics, confusion matrices, and ROC/AUC calculations.
+6. Add Phase 6 routes and end-to-end tests for Euclidean evaluation.
+7. Run the complete backend test suite and smoke-test all new endpoints.
+8. Document data splits, calibration, and measured results.
 
 ### Frontend phase (only after backend completion gate passes)
 
-10. Add frontend types and API client methods for the stable backend contracts.
-11. Implement the Phase 5 training studio and Phase 6 evaluation plots.
-12. Connect Phase 4 recognition to the selected saved model.
-13. Run frontend typecheck/build and verify the UI against the running backend.
+9. Add frontend types and API client methods for the stable backend contracts.
+10. Keep Phase 5 as an SVM placeholder and implement Phase 6 Euclidean evaluation plots.
+11. Keep Phase 4 recognition on the Euclidean 1-NN path.
+12. Run frontend typecheck/build and verify the UI against the running backend.
 
 ## 10. Acceptance Criteria
 
@@ -350,10 +334,10 @@ frontend/src/types/                 # Recognition API types, after backend is co
 - AUC is calculated from the same predictions shown in the UI.
 - Confusion matrices include exact sample totals.
 - Threshold calibration samples are separate from final evaluation samples.
-- All backend endpoints and metrics are covered by passing tests before frontend work begins.
+- All in-scope Phase 4 and Phase 6 endpoints and metrics are covered by passing tests.
 - Frontend and API results agree on threshold, labels, and scores after the UI phase is started.
-- Model artifacts are stored in `AI_models/`, reused only for exact matching configurations/data, and not committed.
-- Phase 5, Phase 6, and Phase 4 use the same explicitly selected model ID; no multi-model comparison is performed.
+- The Phase 5 UI is a planned placeholder and exposes no classifier training or selection.
+- Phase 4 recognition and Phase 6 evaluation use Euclidean 1-NN without classifier model IDs.
 
 ## 11. Environment Notes
 

@@ -7,8 +7,8 @@ const phases = [
   { n: "02", title: "Preprocessing", detail: "Normalize & split", status: "LIVE", color: "border-violet-300 bg-violet-50 dark:border-violet-400/20 dark:bg-violet-400/5", icon: Layers3 },
   { n: "03", title: "PCA / Eigenfaces", detail: "Learn the face space", status: "LIVE", color: "border-amber-300 bg-amber-50 dark:border-amber-400/20 dark:bg-amber-400/5", icon: Sparkles },
   { n: "04", title: "Euclidean 1-NN", detail: "Recognize + reject unknowns", status: "LIVE", color: "border-lime-300 bg-lime-50 dark:border-lime-400/20 dark:bg-lime-400/5", icon: CheckCircle2 },
-  { n: "05", title: "Classifier models", detail: "Train, save & select", status: "LIVE", color: "border-violet-300 bg-violet-50 dark:border-violet-400/20 dark:bg-violet-400/5", icon: Sparkles },
-  { n: "06", title: "Evaluation", detail: "ROC & prove it", status: "LIVE", color: "border-rose-300 bg-rose-50 dark:border-rose-400/20 dark:bg-rose-400/5", icon: Database },
+  { n: "05", title: "SVM placeholder", detail: "Not implemented in current scope", status: "PLANNED", color: "border-violet-300 bg-violet-50 dark:border-violet-400/20 dark:bg-violet-400/5", icon: Sparkles },
+  { n: "06", title: "Euclidean evaluation", detail: "Metrics, confusion & ROC", status: "LIVE", color: "border-rose-300 bg-rose-50 dark:border-rose-400/20 dark:bg-rose-400/5", icon: Database },
 ];
 
 export function OverviewPage({ summary, onNavigate }: { summary: DatasetSummary | null; onNavigate: (view: AppView) => void }) {
@@ -22,7 +22,7 @@ export function OverviewPage({ summary, onNavigate }: { summary: DatasetSummary 
         </div>
         <h2 className="max-w-2xl text-3xl font-black tracking-tight md:text-5xl">Turn pixels into identity, one measurable phase at a time.</h2>
         <p className="mt-4 max-w-xl text-sm leading-relaxed text-slate-600 dark:text-slate-400 md:text-base">
-          A focused computer-vision workbench for the Georgia Tech face dataset. Train and cache a classifier, evaluate its held-out results, then use that same model for recognition.
+          A focused computer-vision workbench for the Georgia Tech face dataset. Recognize faces with Euclidean 1-NN and evaluate held-out identity and unknown-rejection results.
         </p>
         <div className="mt-7 flex flex-wrap gap-3">
           <button onClick={() => onNavigate("phase1")} className="flex items-center gap-2 rounded-xl bg-cyan-400 px-4 py-3 text-xs font-bold text-slate-950 transition hover:bg-cyan-300"><Play size={15} fill="currentColor" /> Open detection studio</button>
@@ -52,7 +52,7 @@ export function OverviewPage({ summary, onNavigate }: { summary: DatasetSummary 
     <section className="grid gap-4 md:grid-cols-3">
       <Metric label="Dataset coverage" value={String(summary?.subjects ?? "—")} detail={`subjects · ${typeof summary?.images_per_subject === "number" ? summary.images_per_subject : 15} images each`} />
       <Metric label="Ground truth width" value={`${summary?.gt_box_stats.width.mean.toFixed(0) ?? "—"} px`} detail="average labeled face width" />
-      <Metric label="Ready now" value="Phases 1–4" detail="Detect, preprocess, project, recognize." accent />
+      <Metric label="Ready now" value="Phases 1–4 & 6" detail="Detect, preprocess, project, recognize, evaluate." accent />
     </section>
   </div>;
 }
