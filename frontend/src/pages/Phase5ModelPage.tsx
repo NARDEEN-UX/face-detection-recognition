@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { AlertCircle, CheckCircle2, Database, LoaderCircle, Play, RotateCcw, Trash2 } from "lucide-react";
 import { deleteSavedModel, getModelOptions, getSavedModels, trainModel } from "../api/phase5Client";
+import { PageHeader } from "../components/ui/PageHeader";
 import type { ModelOptions, ModelParameters, ModelType, TrainedModel } from "../types/phase5";
 
 type ParameterField = {
@@ -69,6 +70,15 @@ function requestParameters(modelType: ModelType, values: ModelParameters): Model
   return result;
 }
 
+function chipText(key: string, value: string | number | null): string {
+  if (value === null) return key === "max_features" ? "all features" : `${key} auto`;
+  if (key === "max_features") {
+    if (value === "sqrt") return "√n features";
+    if (value === "log2") return "log₂ features";
+  }
+  return `${key.replace(/_/g, " ")} ${typeof value === "number" && !Number.isInteger(value) ? value.toFixed(2) : value}`;
+}
+
 export function Phase5ModelPage({
   selectedModel,
   onSelectModel,
@@ -100,10 +110,13 @@ export function Phase5ModelPage({
         if (!active) return;
         if (modelOptions.status === "fulfilled") {
           setOptions(modelOptions.value);
-          const selected = modelOptions.value.models[0];
-          if (selected) {
-            setModelType(selected.model_type);
-            setParameters(selected.default_parameters);
+          const preferred = selectedModel
+            ? modelOptions.value.models.find((item) => item.model_type === selectedModel.model_type)
+            : undefined;
+          const initial = preferred ?? modelOptions.value.models[0];
+          if (initial) {
+            setModelType(initial.model_type);
+            setParameters(preferred ? selectedModel!.parameters : initial.default_parameters);
           }
         } else {
           setError(modelOptions.reason instanceof Error ? modelOptions.reason.message : "Could not load model options.");
@@ -183,28 +196,31 @@ export function Phase5ModelPage({
   const fields = parameterFields[modelType];
 
   return (
-    <div className="mx-auto max-w-[1300px] space-y-5 p-5 md:p-8">
-      <header>
-        <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.2em] text-violet-600 dark:text-violet-300">Tab 2 · Live training</p>
-        <h2 className="text-3xl font-black tracking-tight text-slate-950 dark:text-white">Train, save, and reuse a model</h2>
-        <p className="mt-2 max-w-3xl text-sm text-slate-500 dark:text-slate-400">
-          Configure a classifier and train it or load an exact saved match. Choose a model for evaluation or recognition in those tabs.
-        </p>
-      </header>
+    <div className="mx-auto max-w-[1180px] space-y-5 px-5 py-7 md:px-7 md:py-8">
+      <PageHeader
+        title="Train a classifier"
+        description="Fit a classifier on the saved PCA projections. Training also calibrates a rejection threshold on out-of-fold scores, then saves the model for recognition and evaluation."
+        meta={
+          <>
+            <span className="chip">{selectedModel?.model_label ?? "No model selected"}</span>
+            <span className="chip">{savedModels.length} saved</span>
+          </>
+        }
+      />
 
       {error ? <Message error>{error}</Message> : null}
       {notice ? <Message>{notice}</Message> : null}
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(300px,0.9fr)]">
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-          <div className="mb-5">
-            <label htmlFor="model-type" className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-500">Classifier</label>
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(320px,0.9fr)]">
+        <section className="panel p-5">
+          <div className="mb-4">
+            <label htmlFor="model-type" className="label">Classifier</label>
             <select
               id="model-type"
               value={modelType}
               onChange={(event) => changeModelType(event.target.value as ModelType)}
               disabled={loading || !options}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+              className="input mt-1.5"
             >
               {options?.models.map((model) => <option key={model.model_type} value={model.model_type}>{model.label}</option>)}
             </select>
@@ -213,12 +229,12 @@ export function Phase5ModelPage({
           <div className="grid gap-4 sm:grid-cols-2">
             {fields.map((field) => (
               <label key={field.key} className="block">
-                <span className="mb-1.5 block text-[11px] font-semibold text-slate-500 dark:text-slate-400">{field.label}</span>
+                <span className="label mb-1.5 block">{field.label}</span>
                 {field.type === "select" ? (
                   <select
                     value={inputValue(parameters[field.key])}
                     onChange={(event) => setParameters((current) => ({ ...current, [field.key]: event.target.value }))}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                    className="input"
                   >
                     {field.options?.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                   </select>
@@ -229,15 +245,15 @@ export function Phase5ModelPage({
                     step={field.step}
                     value={inputValue(parameters[field.key])}
                     onChange={(event) => setParameters((current) => ({ ...current, [field.key]: event.target.value }))}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                    className="input"
                   />
                 )}
               </label>
             ))}
           </div>
 
-          <label className="mt-5 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-            <input type="checkbox" checked={force} onChange={(event) => setForce(event.target.checked)} />
+          <label className="mt-5 flex items-center gap-2 text-[12px] text-slate-600 dark:text-slate-300">
+            <input type="checkbox" checked={force} onChange={(event) => setForce(event.target.checked)} className="accent-cyan-600 dark:accent-cyan-300" />
             Force retraining even if this exact model is already saved
           </label>
 
@@ -245,46 +261,69 @@ export function Phase5ModelPage({
             type="button"
             onClick={() => void submitTraining()}
             disabled={busy || loading || !currentOption || deletingModelId !== null}
-            className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-violet-400 dark:text-slate-950"
+            className="btn-primary mt-5 w-full py-2.5"
           >
             {busy ? <LoaderCircle size={16} className="animate-spin" /> : <Play size={15} fill="currentColor" />}
             {busy ? "Training and calibrating…" : "Train or load exact model"}
           </button>
         </section>
 
-        <div className="space-y-5">
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-            <div className="mb-3 flex items-center gap-2">
-              <Database size={16} className="text-cyan-500" />
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">Saved configurations</h3>
-            </div>
-            {savedModels.length ? (
-              <div className="max-h-72 space-y-2 overflow-auto">
-                {savedModels.map((model) => (
-                  <div key={model.model_id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-bold text-slate-800 dark:text-white">{model.model_label}</p>
-                      <p className="truncate font-mono text-[9px] text-slate-400">{JSON.stringify(model.parameters)}</p>
+        <section className="panel p-5">
+          <div className="mb-3 flex items-center gap-2">
+            <Database size={15} className="text-slate-500 dark:text-slate-400" />
+            <h2 className="text-[13px] font-semibold text-slate-950 dark:text-white">Saved configurations</h2>
+          </div>
+          {savedModels.length ? (
+            <ul className="max-h-[560px] space-y-2 overflow-auto pr-1">
+              {savedModels.map((model) => {
+                const active = selectedModel?.model_id === model.model_id;
+                return (
+                  <li key={model.model_id} className={`rounded-xl border p-3 transition ${active ? "border-cyan-300 bg-cyan-50/60 dark:border-cyan-400/40 dark:bg-cyan-400/10" : "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"}`}>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-[12px] font-medium text-slate-900 dark:text-slate-100">{model.model_label}</p>
+                        <p className="mt-0.5 font-mono text-[10px] text-slate-400">{model.model_id.slice(0, 12)} · {new Date(model.generated_at).toLocaleDateString()}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void removeModel(model)}
+                        disabled={busy || deletingModelId !== null}
+                        aria-label={`Delete ${model.model_label}`}
+                        title={`Delete ${model.model_label}`}
+                        className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40 dark:text-slate-500 dark:hover:bg-rose-400/10 dark:hover:text-rose-300"
+                      >
+                        {deletingModelId === model.model_id ? <LoaderCircle size={13} className="animate-spin" /> : <Trash2 size={13} />}
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => void removeModel(model)}
-                      disabled={busy || deletingModelId !== null}
-                      aria-label={`Delete ${model.model_label}`}
-                      title={`Delete ${model.model_label}`}
-                      className="flex shrink-0 items-center gap-1.5 rounded-lg border border-rose-200 px-2.5 py-1.5 text-[10px] font-bold text-rose-700 disabled:opacity-50 dark:border-rose-400/20 dark:text-rose-300"
-                    >
-                      {deletingModelId === model.model_id ? <LoaderCircle size={12} className="animate-spin" /> : <Trash2 size={12} />}
-                      Delete
-                    </button>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">{savedModelsError ?? (loading ? "Loading saved models…" : "Models are saved in the repository’s AI_models folder after training.")}</p>
-            )}
-          </section>
-        </div>
+                    <div className="mt-2 flex flex-wrap gap-1">
+                      {Object.entries(model.parameters).slice(0, 4).map(([key, value]) => (
+                        <span key={key} className="rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-600 dark:text-slate-300">{chipText(key, value)}</span>
+                      ))}
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                        threshold <span className="font-mono">{model.threshold.toFixed(3)}</span> · J <span className="font-mono">{model.calibration.youden_j.toFixed(3)}</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onSelectModel(model)}
+                        className={`rounded-md px-2 py-1 text-[10px] font-medium transition ${active ? "bg-cyan-200 text-cyan-900 dark:bg-cyan-400/15 dark:text-cyan-200" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"}`}
+                      >
+                        {active ? "Selected" : "Use model"}
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <div className="grid min-h-[180px] place-items-center rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-6 text-center">
+              <p className="text-[12px] text-slate-500 dark:text-slate-400">
+                {savedModelsError ?? (loading ? "Loading saved models…" : "Trained models are saved in AI_models and appear here.")}
+              </p>
+            </div>
+          )}
+        </section>
       </div>
     </div>
   );
@@ -293,8 +332,8 @@ export function Phase5ModelPage({
 function Message({ children, error = false }: { children: string; error?: boolean }) {
   const Icon = error ? AlertCircle : CheckCircle2;
   return (
-    <div role={error ? "alert" : "status"} className={`flex items-center gap-2 rounded-xl border p-3 text-xs ${error ? "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-400/20 dark:bg-rose-400/5 dark:text-rose-300" : "border-lime-200 bg-lime-50 text-lime-700 dark:border-lime-400/20 dark:bg-lime-400/5 dark:text-lime-300"}`}>
-      {error ? <Icon size={15} /> : <RotateCcw size={15} />}
+    <div role={error ? "alert" : "status"} className={`flex items-center gap-2 rounded-xl border p-3 text-[12px] ${error ? "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-400/30 dark:bg-rose-400/10 dark:text-rose-200" : "border-lime-200 bg-lime-50 text-lime-800 dark:border-lime-400/30 dark:bg-lime-400/10 dark:text-lime-200"}`}>
+      <Icon size={15} />
       {children}
     </div>
   );

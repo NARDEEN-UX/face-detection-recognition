@@ -7,6 +7,7 @@ import time
 import cv2
 import numpy as np
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile
+from starlette.concurrency import run_in_threadpool
 
 from app.core.dataset import dataset_summary, get_sample, get_subject_samples
 from app.core.detector import (
@@ -131,12 +132,12 @@ async def detect_uploaded_image(
     simulate_grayscale: bool = Query(False),
 ):
     contents = await file.read()
-    image = _decode_upload(contents)
+    image = await run_in_threadpool(_decode_upload, contents)
     if simulate_grayscale and image.ndim == 3:
         image = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
     gray = is_grayscale(image)
     started = time.perf_counter()
-    box, method_used, _ = _detect(image)
+    box, method_used, _ = await run_in_threadpool(_detect, image)
     inference_ms = (time.perf_counter() - started) * 1000
 
     original_rgb = image if image.ndim == 3 else cv2.cvtColor(image, cv2.COLOR_GRAY2RGB)
@@ -153,8 +154,8 @@ async def detect_uploaded_image(
         "is_grayscale": gray,
         "inference_ms": float(inference_ms),
         "box": _box_response(box),
-        "annotated_image_base64": encode_image_data_uri(annotated, ".png"),
-        "cropped_face_base64": encode_image_data_uri(cropped, ".png") if cropped is not None else None,
+        "annotated_image_base64": await run_in_threadpool(encode_image_data_uri, annotated, ".png"),
+        "cropped_face_base64": await run_in_threadpool(encode_image_data_uri, cropped, ".png") if cropped is not None else None,
     }
 
 

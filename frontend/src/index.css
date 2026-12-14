@@ -5,41 +5,160 @@
 @tailwind utilities;
 
 :root {
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable", "Segoe UI", Inter, system-ui, sans-serif;
   color-scheme: light;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
-  --chart-grid: #cbd5e1;
-  --chart-axis: #64748b;
+  --app-bg: #e4f2f6;
+  --app-bg-soft: #f4fafb;
+  --surface: #ffffff;
+  --surface-sunken: #f4fafb;
+  --hairline: #d8e8ec;
+  --ink: #3a2317;
+  --ink-muted: #6e5f53;
+  --accent: #b0e0e6;
+  --accent-strong: #6db8c4;
+  --accent-ink: #2e6570;
+  --focus: #6db8c4;
+  --chart-grid: #d8e8ec;
+  --chart-axis: #6e5f53;
   --chart-tooltip-bg: #ffffff;
-  --chart-tooltip-border: #cbd5e1;
-  --chart-tooltip-text: #0f172a;
+  --chart-tooltip-border: #d8e8ec;
+  --chart-tooltip-text: #3a2317;
+  --chart-line: #2e6570;
+  --matrix-rgb: 58, 35, 23;
+  --scrollbar-thumb: rgba(110, 95, 83, .22);
+  --scrollbar-thumb-hover: rgba(110, 95, 83, .38);
 }
 
 :root.dark {
   color-scheme: dark;
-  --chart-grid: #475569;
-  --chart-axis: #cbd5e1;
-  --chart-tooltip-bg: #1e293b;
-  --chart-tooltip-border: #475569;
-  --chart-tooltip-text: #f8fafc;
+  --app-bg: #17100d;
+  --app-bg-soft: #1c1511;
+  --surface: #241b16;
+  --surface-sunken: #1b1410;
+  --hairline: #3a2a20;
+  --ink: #f4ede6;
+  --ink-muted: #c3b3a6;
+  --accent: #8fcfd8;
+  --accent-strong: #b0e0e6;
+  --accent-ink: #b0e0e6;
+  --focus: #8fcfd8;
+  --chart-grid: #3a2a20;
+  --chart-axis: #c3b3a6;
+  --chart-tooltip-bg: #241b16;
+  --chart-tooltip-border: #3a2a20;
+  --chart-tooltip-text: #f4ede6;
+  --chart-line: #8fcfd8;
+  --matrix-rgb: 143, 207, 216;
+  --scrollbar-thumb: rgba(244, 237, 230, .22);
+  --scrollbar-thumb-hover: rgba(244, 237, 230, .38);
 }
 
 * { box-sizing: border-box; }
-body { margin: 0; min-width: 320px; background: #f8fafc; transition: background-color .2s ease, color .2s ease; }
-.dark body { background: #172033; }
-button, input, select { font: inherit; }
-button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #22d3ee; outline-offset: 2px; }
+
+html { -webkit-font-smoothing: antialiased; }
+
+body {
+  margin: 0;
+  min-width: 320px;
+  background-color: var(--app-bg);
+  color: var(--ink);
+  transition: background-color .2s ease, color .2s ease;
+}
+
+button, input, select, textarea { font: inherit; }
+button { -webkit-tap-highlight-color: transparent; }
+
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+::selection { background: rgba(176, 224, 230, .55); color: #2a1a10; }
+.dark ::selection { background: rgba(143, 207, 216, .32); color: #f4ede6; }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border: 3px solid transparent; border-radius: 999px; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); border: 3px solid transparent; border-radius: 999px; background-clip: content-box; }
+
+@layer components {
+  .panel {
+    @apply rounded-2xl border border-slate-200 bg-white shadow-panel dark:border-slate-800 dark:bg-slate-900 dark:shadow-none;
+  }
+  .panel-muted {
+    @apply rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950/60;
+  }
+  .label {
+    @apply text-[11px] font-medium text-slate-600 dark:text-slate-300;
+  }
+  .eyebrow {
+    @apply text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400;
+  }
+  .input {
+    @apply w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-950 placeholder:text-slate-400 focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-200 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-50 dark:placeholder:text-slate-500 dark:focus:border-cyan-400 dark:focus:ring-cyan-400/20;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium transition;
+  }
+  .btn-primary {
+    @apply btn bg-slate-950 text-white shadow-panel hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-cyan-300 dark:text-slate-950 dark:hover:bg-cyan-200 dark:shadow-none;
+  }
+  .btn-secondary {
+    @apply btn border border-slate-300 bg-white text-slate-800 hover:border-cyan-500 hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-cyan-400 dark:hover:text-white;
+  }
+  .btn-ghost {
+    @apply btn text-slate-600 hover:bg-white hover:text-slate-950 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200;
+  }
+  .chip-accent {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-cyan-300 bg-cyan-100 px-2.5 py-1 text-[11px] font-medium text-cyan-800 dark:border-cyan-400/40 dark:bg-cyan-400/10 dark:text-cyan-200;
+  }
+  .stat {
+    @apply rounded-2xl border border-slate-200 bg-white p-4 shadow-panel dark:border-slate-800 dark:bg-slate-900 dark:shadow-none;
+  }
+  .stat-value {
+    @apply mt-1 text-2xl font-semibold tracking-tight text-slate-950 tabular-nums dark:text-white;
+  }
+  .segmented {
+    @apply inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-slate-100/80 p-1 dark:border-slate-800 dark:bg-slate-950/60;
+  }
+  .segmented-item {
+    @apply inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-[12px] font-medium text-slate-600 transition hover:text-slate-950 dark:text-slate-400 dark:hover:text-white;
+  }
+  .segmented-item-active {
+    @apply bg-white text-slate-950 shadow-sm ring-1 ring-slate-200 dark:bg-slate-800 dark:text-white dark:ring-slate-700;
+  }
+  .table-head {
+    @apply text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400;
+  }
+}
+
+@layer utilities {
+  .tabular-nums { font-variant-numeric: tabular-nums; }
+}
+
 #phase1-studio button:disabled[class~="disabled:cursor-not-allowed"] {
   opacity: 1;
-  background-color: #e2e8f0;
-  color: #475569;
+  background-color: #e2eef1;
+  color: #566c72;
 }
 .dark #phase1-studio button:disabled[class~="disabled:cursor-not-allowed"] {
-  background-color: #334155;
-  color: #f8fafc;
+  background-color: #3a2b21;
+  color: #f4ede6;
 }
-::selection { background: rgba(34, 211, 238, .25); }
+
+/* Legacy studios (phases 1-3) predate the semantic theme tokens. Lift neutral
+   text contrast when a utility has no explicit dark text variant. */
+.dark .text-slate-400:not([class*="dark:text-"]) { color: #9c8779; }
+.dark .text-slate-500:not([class*="dark:text-"]) { color: #b3a093; }
+.dark .text-slate-600:not([class*="dark:text-"]) { color: #c9b9ac; }
+.dark .text-slate-700:not([class*="dark:text-"]) { color: #d8ccc2; }
+.dark .text-cyan-600:not([class*="dark:text-"]) { color: #8fcfd8; }
+.dark .text-cyan-700:not([class*="dark:text-"]) { color: #b0e0e6; }
 
 @media (min-width: 1280px) {
   #phase1-studio > .grid > aside,
@@ -47,9 +166,9 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
   #phase2-studio > .grid > aside,
   #phase2-studio > .grid > main {
     position: sticky;
-    top: 96px;
+    top: 80px;
     align-self: start;
-    max-height: calc(100vh - 112px);
+    max-height: calc(100vh - 96px);
     overflow-y: auto;
     scrollbar-width: thin;
   }

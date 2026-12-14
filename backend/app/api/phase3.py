@@ -7,6 +7,7 @@ from typing import Any
 import cv2
 import numpy as np
 from fastapi import APIRouter, HTTPException, Request
+from starlette.concurrency import run_in_threadpool
 
 from app.config import K_FINAL, SKIP_FINAL
 from app.core.detector import detect_auto, encode_image_data_uri
@@ -109,7 +110,7 @@ async def reconstruct(request: Request):
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     if upload is not None:
-        x, height, width = _upload_vector(await upload.read(), artifact_id)
+        x, height, width = await run_in_threadpool(_upload_vector, await upload.read(), artifact_id)
         split_name = "upload"
     else:
         split_name = str(payload.get("dataset_split", "train"))
@@ -124,6 +125,10 @@ async def reconstruct(request: Request):
         x, height, width = values[index], state.data.height, state.data.width
     if not 1 <= k <= len(state.pca.components_) or not 0 <= skip < k:
         raise HTTPException(status_code=422, detail=f"k must be 1..{len(state.pca.components_)} and skip must be below k")
+    return await run_in_threadpool(_render_reconstruction, state, x, height, width, k, skip, split_name, index)
+
+
+def _render_reconstruction(state, x, height: int, width: int, k: int, skip: int, split_name: str, index: int) -> dict[str, Any]:
     coefficients = state.pca.transform(x[None, :])[0]
     selected = coefficients[skip:k]
     reconstruction = state.pca.mean_ + selected @ state.pca.components_[skip:k]

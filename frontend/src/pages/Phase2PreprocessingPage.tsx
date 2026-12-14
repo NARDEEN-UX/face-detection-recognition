@@ -3,6 +3,7 @@ import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Too
 import { BarChart3, Database, Dices, FileImage, FlaskConical, LoaderCircle, Save, SlidersHorizontal, Split, UploadCloud } from "lucide-react";
 import { applyPhase2Pipeline, getPhase2Preview, getPhase2SplitPreview, getPhase2Summary } from "../api/phase2Client";
 import { useStudioInput } from "../context/studioInputContext";
+import { PageHeader } from "../components/ui/PageHeader";
 import type { Phase2Prep, Phase2Preview, Phase2Split, Phase2SplitPreview, Phase2Summary } from "../types/phase2";
 
 type Phase2Tab = "pipeline" | "split";
@@ -18,7 +19,7 @@ function Kpi({ label, value, detail, color = "text-cyan-600 dark:text-cyan-300" 
 }
 
 function TabButton({ active, label, icon: Icon, onClick }: { active: boolean; label: string; icon: typeof SlidersHorizontal; onClick: () => void }) {
-  return <button onClick={onClick} className={`flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-bold transition ${active ? "bg-slate-950 text-white dark:bg-cyan-400 dark:text-slate-950" : "text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"}`}><Icon size={15} />{label}</button>;
+  return <button onClick={onClick} className={`segmented-item ${active ? "segmented-item-active" : ""}`}><Icon size={14} />{label}</button>;
 }
 
 function ImageCard({ title, image, subtitle }: { title: string; image?: string; subtitle?: string }) {
@@ -118,8 +119,8 @@ export function Phase2PreprocessingPage({ onPipelineChanged }: { onPipelineChang
   const histData = useMemo(() => preview ? preview.gray_hist.map((gray, index) => ({ gray, equalized: preview.eq_hist[index], value: index })) : [], [preview]);
   const cdfData = useMemo(() => preview ? preview.cdf_before.map((before, index) => ({ value: index, before, after: preview.cdf_after[index], ideal: index / 255 })) : [], [preview]);
 
-  return <div id="phase2-studio" className="mx-auto max-w-[1600px] space-y-5 p-5 md:p-8">
-    <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between"><div><p className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-600 dark:text-cyan-300"><span className="h-1.5 w-1.5 rounded-full bg-lime-400" /> Phase 2 · preprocessing & split</p><h2 className="text-3xl font-black tracking-tight text-slate-950 dark:text-white">Turn pixels into stable features.</h2><p className="mt-2 max-w-2xl text-sm text-slate-500 dark:text-slate-400">Adjust crop geometry and blur to preview their effect on the saved preprocessing pipeline.</p></div><div className="flex flex-wrap items-center gap-1 rounded-2xl border border-slate-200 bg-white p-1.5 dark:border-slate-800 dark:bg-slate-900"><TabButton active={tab === "pipeline"} label="Pipeline inspector" icon={SlidersHorizontal} onClick={() => setTab("pipeline")} /><TabButton active={tab === "split"} label="Split studio" icon={Split} onClick={() => setTab("split")} /></div></div>
+  return <div id="phase2-studio" className="mx-auto max-w-[1240px] space-y-5 px-5 py-7 md:px-7 md:py-8">
+    <div className="mb-5"><PageHeader title="Preprocessing & split" description="Adjust crop geometry, blur, and masking to preview their effect on the saved preprocessing pipeline and the train/known-test/unknown split." meta={<><span className="chip">64 × 96 grayscale</span><span className="chip">scale01</span></>} actions={<div className="segmented"><TabButton active={tab === "pipeline"} label="Pipeline inspector" icon={SlidersHorizontal} onClick={() => setTab("pipeline")} /><TabButton active={tab === "split"} label="Split studio" icon={Split} onClick={() => setTab("split")} /></div>} /></div>
     {error ? <div className="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700 dark:border-rose-400/20 dark:bg-rose-400/5 dark:text-rose-300"><span>{error}</span><button onClick={() => setError(null)}>Dismiss</button></div> : null}
     {tab === "pipeline" && customFile ? <div className="flex items-center gap-2 rounded-xl border border-cyan-200 bg-cyan-50 px-4 py-3 text-xs text-cyan-800 dark:border-cyan-400/20 dark:bg-cyan-400/5 dark:text-cyan-200"><FileImage size={15} /><span>Shared pipeline input: <strong>{customFile.name}</strong> · this image stays active across Phases 1–3 until you choose another image.</span></div> : null}
     {hasCustomPipeline && !appliedNotice ? <p className="rounded-xl border border-amber-300/50 bg-amber-50 px-4 py-3 text-xs text-amber-800 dark:border-amber-300/20 dark:bg-amber-300/10 dark:text-amber-200">Custom settings are preview-only until you save them as a temporary pipeline from Split studio.</p> : null}

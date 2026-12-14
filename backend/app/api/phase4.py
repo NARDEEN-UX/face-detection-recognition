@@ -1,4 +1,4 @@
-"""Phase 4 Euclidean nearest-neighbor recognition routes."""
+﻿"""Phase 4 Euclidean nearest-neighbor recognition routes."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import time
 import numpy as np
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 from app.core.detector import detect_auto, encode_image_data_uri
 from app.core.euclidean import calibrate_threshold, nearest_neighbors
@@ -185,12 +186,12 @@ async def recognize_uploaded_image(
         raise HTTPException(status_code=413, detail="Uploaded image exceeds the 10 MB limit")
 
     try:
-        image = decode_uploaded_image(contents)
+        image = await run_in_threadpool(decode_uploaded_image, contents)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     started = time.perf_counter()
-    box = detect_auto(image)
+    box = await run_in_threadpool(detect_auto, image)
     if box is None:
         return ImageRecognitionResponse(
             found=False,
@@ -208,38 +209,38 @@ async def recognize_uploaded_image(
             },
         )
 
-    data = _get_data()
-    classifier = _get_classifier(model_id, data) if model_id is not None else None
+    data = await run_in_threadpool(_get_data)
+    classifier = await run_in_threadpool(_get_classifier, model_id, data) if model_id is not None else None
     if classifier is not None and threshold is not None and threshold > 1:
         raise HTTPException(
             status_code=422,
             detail="Classifier threshold must be a finite value between 0 and 1",
         )
 
-    model = _get_image_model()
+    model = await run_in_threadpool(_get_image_model)
     if model.components.shape[0] != data.component_count:
         raise HTTPException(
             status_code=503,
             detail="PCA model component count does not match the recognition projections",
         )
     try:
-        features = preprocess_detected_face(image, box, model.preprocessing)
+        features = await run_in_threadpool(preprocess_detected_face, image, box, model.preprocessing)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=f"Could not preprocess detected face: {exc}") from exc
     try:
-        projection = project_face(features, model)
+        projection = await run_in_threadpool(project_face, features, model)
     except ValueError as exc:
         raise HTTPException(status_code=503, detail=f"Could not use saved recognition model: {exc}") from exc
 
     if classifier is None:
         try:
-            calibration = calibrate_threshold(data)
+            calibration = await run_in_threadpool(calibrate_threshold, data)
         except ValueError as exc:
             raise HTTPException(
                 status_code=503,
                 detail=f"Could not calibrate recognition threshold: {exc}",
             ) from exc
-        result = nearest_neighbors(data.train, data.train_labels, projection.reshape(1, -1))
+        result = await run_in_threadpool(nearest_neighbors, data.train, data.train_labels, projection.reshape(1, -1))
         predicted_label = int(result.labels[0])
         distance = float(result.distances[0])
         score = None
@@ -248,7 +249,7 @@ async def recognize_uploaded_image(
         selected_model_type = "euclidean_1nn"
         selected_model_id = None
     else:
-        labels, scores = predict_classifier(classifier, projection.reshape(1, -1))
+        labels, scores = await run_in_threadpool(predict_classifier, classifier, projection.reshape(1, -1))
         predicted_label = int(labels[0])
         distance = None
         score = float(scores[0])
@@ -263,7 +264,7 @@ async def recognize_uploaded_image(
         method_used="auto",
         inference_ms=(time.perf_counter() - started) * 1000,
         box=_box_response(box),
-        cropped_face_base64=encode_image_data_uri(cropped_face, ".png"),
+        cropped_face_base64=await run_in_threadpool(encode_image_data_uri, cropped_face, ".png"),
         recognition={
             "status": "accepted" if accepted else "rejected",
             "predicted_label": predicted_label if accepted else None,

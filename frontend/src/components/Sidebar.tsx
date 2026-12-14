@@ -1,83 +1,85 @@
 import {
-  BarChart3,
   Brain,
   ChartNoAxesCombined,
-  ChevronRight,
   GitCompareArrows,
   LayoutDashboard,
-  SlidersHorizontal as ModelSliders,
   ScanFace,
+  SlidersHorizontal as ModelSliders,
   SlidersHorizontal,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 export type AppView = "overview" | "phase1" | "phase2" | "phase3" | "phase4" | "phase5" | "phase6";
-type Status = "live" | "planned";
 
 interface NavItem {
   id: AppView;
   label: string;
-  sublabel?: string;
+  number?: string;
   icon: LucideIcon;
-  status: Status;
 }
 
 const items: NavItem[] = [
-  { id: "overview", label: "Overview", sublabel: "Project command center", icon: LayoutDashboard, status: "live" },
-  { id: "phase1", label: "Face Detection", sublabel: "Live studio", icon: ScanFace, status: "live" },
-  { id: "phase2", label: "Preprocessing & Split", sublabel: "Normalize · partition", icon: SlidersHorizontal, status: "live" },
-  { id: "phase3", label: "PCA / Eigenfaces", sublabel: "Find the face space", icon: Brain, status: "live" },
-  { id: "phase4", label: "Recognition + Detection", sublabel: "Auto Hybrid · choose model", icon: GitCompareArrows, status: "live" },
-  { id: "phase5", label: "Live Training", sublabel: "Train · save · reuse parameters", icon: ModelSliders, status: "live" },
-  { id: "phase6", label: "Model Evaluation", sublabel: "Select saved model · ROC", icon: ChartNoAxesCombined, status: "live" },
+  { id: "overview", label: "Overview", icon: LayoutDashboard },
+  { id: "phase1", label: "Detect", number: "01", icon: ScanFace },
+  { id: "phase2", label: "Preprocess", number: "02", icon: SlidersHorizontal },
+  { id: "phase3", label: "Eigenfaces", number: "03", icon: Brain },
+  { id: "phase4", label: "Recognize", number: "04", icon: GitCompareArrows },
+  { id: "phase5", label: "Train", number: "05", icon: ModelSliders },
+  { id: "phase6", label: "Evaluate", number: "06", icon: ChartNoAxesCombined },
 ];
 
 export function Sidebar({ view, onNavigate }: { view: AppView; onNavigate: (view: AppView) => void }) {
   return (
-    <aside className="hidden w-[278px] shrink-0 border-r border-slate-200/80 bg-white/75 px-4 py-5 dark:border-slate-800 dark:bg-slate-950/70 lg:flex lg:flex-col">
-      <div className="mb-9 flex items-center gap-3 px-3">
-        <div className="grid h-10 w-10 place-items-center rounded-2xl bg-cyan-400 text-slate-950 shadow-lg shadow-cyan-500/20">
-          <ScanFace size={23} strokeWidth={2.4} />
+    <aside className="sticky top-0 hidden h-screen w-[248px] shrink-0 flex-col border-r border-slate-200/80 bg-white/55 backdrop-blur-xl dark:border-slate-800/80 dark:bg-slate-950/60 lg:flex">
+      <div className="flex items-center gap-3 px-5 pb-7 pt-5">
+        <div className="grid h-9 w-9 place-items-center rounded-xl bg-slate-950 text-cyan-200 shadow-panel dark:bg-cyan-300 dark:text-slate-950">
+          <ScanFace size={18} strokeWidth={2} />
         </div>
-        <div>
-          <p className="text-sm font-bold tracking-tight text-slate-950 dark:text-white">CV Studio</p>
-          <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-slate-400">Face recognition lab</p>
+        <div className="min-w-0">
+          <p className="truncate text-[13px] font-semibold tracking-tight text-slate-950 dark:text-white">Face Lab</p>
+          <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">Computer Vision Studio</p>
         </div>
       </div>
-      <div className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">Workspace</div>
-      <nav className="space-y-1.5" aria-label="Workspace">
-        {items.map((item) => {
-          const active = item.id === view;
-          const Icon = item.icon;
-          const live = item.status === "live";
-          return (
-            <button
-              key={item.id}
-              onClick={() => onNavigate(item.id)}
-              aria-current={active ? "page" : undefined}
-              className={`group flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left transition ${active ? "bg-cyan-100 text-cyan-950 shadow-lg shadow-cyan-900/10 ring-1 ring-cyan-300/70 dark:bg-cyan-300 dark:text-slate-950 dark:ring-cyan-200/50" : "text-slate-600 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"}`}
-            >
-              <Icon size={18} className={active ? "text-cyan-700 dark:text-slate-950" : "text-slate-400 group-hover:text-cyan-500"} />
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-2 text-[13px] font-semibold">
-                  {item.label}
-                  <span className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider ${live ? (active ? "bg-cyan-200 text-cyan-800 dark:bg-slate-950/10 dark:text-slate-950" : "bg-lime-100 text-lime-700 dark:bg-lime-400/10 dark:text-lime-300") : "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-300"}`}>
-                    {live ? "Live" : "Planned"}
-                  </span>
-                </span>
-                <span className={`mt-0.5 block truncate text-[10px] ${active ? "text-cyan-800 dark:text-slate-800" : "text-slate-500 dark:text-slate-300"}`}>{item.sublabel}</span>
-              </span>
-              {!live ? <ChevronRight size={14} className="text-slate-300 dark:text-slate-700" /> : null}
-            </button>
-          );
-        })}
-      </nav>
-      <div className="mt-auto rounded-2xl border border-cyan-200 bg-cyan-50 p-4 dark:border-cyan-400/20 dark:bg-cyan-400/5">
-        <div className="mb-2 flex items-center gap-2 text-cyan-700 dark:text-cyan-300">
-          <BarChart3 size={16} />
-          <span className="text-xs font-bold">Pipeline signal</span>
+
+      <div className="px-3">
+        <p className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500 dark:text-slate-500">Workspace</p>
+        <nav className="space-y-0.5" aria-label="Workspace">
+          {items.map((item) => {
+            const active = item.id === view;
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onNavigate(item.id)}
+                aria-current={active ? "page" : undefined}
+                className={`group relative flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-[13px] transition ${
+                  active
+                    ? "bg-white font-medium text-slate-950 shadow-sm ring-1 ring-slate-200 dark:bg-slate-800 dark:text-white dark:ring-slate-700"
+                    : "font-normal text-slate-600 hover:bg-white/70 hover:text-slate-950 dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-white"
+                }`}
+              >
+                {active ? <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-slate-950 dark:bg-cyan-300" /> : null}
+                <Icon size={17} className={active ? "text-slate-950 dark:text-cyan-300" : "text-slate-500 group-hover:text-slate-700 dark:text-slate-500 dark:group-hover:text-slate-300"} strokeWidth={1.9} />
+                <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                <span className={`text-[10px] tabular-nums ${active ? "text-slate-500 dark:text-slate-400" : "text-slate-400 dark:text-slate-600"}`}>{item.number ?? ""}</span>
+              </button>
+            );
+          })}
+        </nav>
+      </div>
+
+      <div className="mt-auto p-4">
+        <div className="rounded-xl border border-slate-200/80 bg-white/70 p-3 dark:border-slate-800/80 dark:bg-slate-900/70">
+          <div className="flex items-center gap-2 text-[11px] font-medium text-slate-700 dark:text-slate-200">
+            <span className="h-1.5 w-1.5 rounded-full bg-lime-600 dark:bg-lime-400" />
+            Local workspace
+          </div>
+          <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+            Haar detection, PCA eigenfaces, and scikit-learn classifiers run on your machine.
+          </p>
         </div>
-        <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">Auto Hybrid detection feeds the selected recognition model; train and save models, then evaluate saved configurations.</p>
+        <p className="mt-3 px-1 text-[10px] text-slate-400 dark:text-slate-500">v0.1 · research build</p>
       </div>
     </aside>
   );

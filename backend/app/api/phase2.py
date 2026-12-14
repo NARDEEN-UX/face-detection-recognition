@@ -7,6 +7,7 @@ from typing import Any
 import cv2
 import numpy as np
 from fastapi import APIRouter, HTTPException, Request
+from starlette.concurrency import run_in_threadpool
 
 from app.core.detector import detect_auto
 from app.core.preprocess import (
@@ -98,7 +99,7 @@ async def phase2_preview(request: Request):
         phase2_path, _ = resolve_pipeline_artifacts(artifact_id)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    dataset = load_phase2_dataset(phase2_path)
+    dataset = await run_in_threadpool(load_phase2_dataset, phase2_path)
     subject = _number(source.get("subject"), int)
     img_no = _number(source.get("img_no"), int)
     overrides = _prep_overrides(source)
@@ -107,19 +108,20 @@ async def phase2_preview(request: Request):
         if subject is None or img_no is None:
             raise HTTPException(status_code=422, detail="subject and img_no must be provided together")
         try:
-            image, box, metadata = sample_for_preview(subject, img_no)
+            image, box, metadata = await run_in_threadpool(sample_for_preview, subject, img_no)
         except (FileNotFoundError, KeyError, ValueError) as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
     elif upload is not None:
-        image = _decode_upload(await upload.read())
-        detected = detect_auto(image)
+        contents = await upload.read()
+        image = await run_in_threadpool(_decode_upload, contents)
+        detected = await run_in_threadpool(detect_auto, image)
         if detected is None:
             raise HTTPException(status_code=400, detail="Auto Hybrid did not find a face in the uploaded image")
         box = detected
         metadata = {"found": True, "used_gt": False}
     else:
         raise HTTPException(status_code=422, detail="Provide subject/img_no or an uploaded file")
-    return {**preview_payload(image, box, prep), "source": metadata}
+    return {**await run_in_threadpool(preview_payload, image, box, prep), "source": metadata}
 
 
 @router.post("/split-preview")

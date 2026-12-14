@@ -3,8 +3,18 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0a0f1d" />
-    <title>Face Detection Recognition Studio</title>
+    <meta name="theme-color" content="#E4F2F6" />
+    <title>Face Lab · Face Detection & Recognition</title>
+    <script>
+      try {
+        if (localStorage.getItem("cv-studio-theme") === "dark") {
+          document.documentElement.classList.add("dark");
+          document.documentElement.dataset.theme = "dark";
+          document.documentElement.style.colorScheme = "dark";
+          document.querySelector('meta[name="theme-color"]').setAttribute("content", "#17100D");
+        }
+      } catch (error) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

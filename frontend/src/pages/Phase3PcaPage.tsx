@@ -3,6 +3,7 @@ import { Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, Responsiv
 import { Activity, CheckCircle, ChevronLeft, ChevronRight, Database, Gauge, Layers3, LoaderCircle, Save, ScanFace, Sigma, Target, UploadCloud } from "lucide-react";
 import { getEigenfaces, getKAnalysis, getPhase3Summary, reconstructFace, reconstructUploadedFace, savePcaComponents } from "../api/phase3Client";
 import { useStudioInput } from "../context/studioInputContext";
+import { PageHeader } from "../components/ui/PageHeader";
 import type { EigenfacePage, KAnalysis, Phase3Summary, ReconstructionResponse } from "../types/phase3";
 
 type PcaTab = "explorer" | "reconstruct" | "analysis";
@@ -17,7 +18,7 @@ function Kpi({ label, value, detail, icon: Icon, color = "text-cyan-600 dark:tex
 }
 
 function TabButton({ active, label, icon: Icon, onClick }: { active: boolean; label: string; icon: typeof Layers3; onClick: () => void }) {
-  return <button onClick={onClick} className={`flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-bold transition ${active ? "bg-slate-950 text-white dark:bg-cyan-400 dark:text-slate-950" : "text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"}`}><Icon size={15} />{label}</button>;
+  return <button onClick={onClick} className={`segmented-item ${active ? "segmented-item-active" : ""}`}><Icon size={14} />{label}</button>;
 }
 
 function ChartPanel({ title, subtitle, children, className = "" }: { title: string; subtitle: string; children: React.ReactNode; className?: string }) {
@@ -96,11 +97,8 @@ export function Phase3PcaPage({ onPipelineChanged }: { onPipelineChanged: () => 
       ? Math.max(0, (summary?.known_test_samples ?? 200) - 1)
       : Math.max(0, (summary?.unknown_samples ?? 150) - 1);
   const milestones = analysis?.suggested_k || summary ? { k90: analysis?.suggested_k.k90 ?? summary?.k90 ?? 0, k95: analysis?.suggested_k.k95 ?? summary?.k95 ?? 0, k99: analysis?.suggested_k.k99 ?? summary?.k99 ?? 0 } : { k90: 0, k95: 0, k99: 0 };
-  return <div id="phase3-studio" className="mx-auto max-w-[1600px] space-y-5 p-5 md:p-8">
-    <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-      <div><p className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-600 dark:text-cyan-300"><span className="h-1.5 w-1.5 rounded-full bg-lime-400" /> Phase 3 · PCA / eigenfaces</p><h2 className="text-3xl font-black tracking-tight text-slate-950 dark:text-white">Find the face space.</h2><p className="mt-2 max-w-2xl text-sm text-slate-500 dark:text-slate-400">Choose and save the PCA feature count used by every recognition method.</p></div>
-      <div className="flex flex-wrap items-center gap-1 rounded-2xl border border-slate-200 bg-white p-1.5 dark:border-slate-800 dark:bg-slate-900"><TabButton active={tab === "explorer"} label="Eigenfaces explorer" icon={Layers3} onClick={() => setTab("explorer")} /><TabButton active={tab === "reconstruct"} label="Reconstruction" icon={ScanFace} onClick={() => setTab("reconstruct")} /><TabButton active={tab === "analysis"} label="k analysis" icon={Activity} onClick={() => setTab("analysis")} /></div>
-    </div>
+  return <div id="phase3-studio" className="mx-auto max-w-[1240px] space-y-5 px-5 py-7 md:px-7 md:py-8">
+    <div className="mb-5"><PageHeader title="PCA / Eigenfaces" description="Choose and save the PCA feature count used by every recognition method. Eigenfaces are learned from training images only." meta={<><span className="chip">K = 207</span><span className="chip">97.2% variance</span></>} actions={<div className="segmented"><TabButton active={tab === "explorer"} label="Eigenfaces" icon={Layers3} onClick={() => setTab("explorer")} /><TabButton active={tab === "reconstruct"} label="Reconstruction" icon={ScanFace} onClick={() => setTab("reconstruct")} /><TabButton active={tab === "analysis"} label="k analysis" icon={Activity} onClick={() => setTab("analysis")} /></div>} /></div>
     <Panel className="flex flex-wrap items-end justify-between gap-4">
       <div><h3 className="text-sm font-bold text-slate-900 dark:text-white">Recognition PCA components</h3><p className="mt-1 max-w-2xl text-[11px] text-slate-500 dark:text-slate-400">Saving K rebuilds the shared Phase 3 artifact. The selected K is then used for Euclidean and classifier training, evaluation, and recognition.</p></div>
       <div className="flex items-end gap-2">
